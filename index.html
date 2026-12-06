@@ -43,6 +43,10 @@
       nav#menu button svg{flex:0 0 18px;opacity:.85}
       nav#menu button:hover,nav#menu button:focus-visible{background:rgba(255,193,7,.16);color:#FFC107;box-shadow:inset 3px 0 0 #FFC107}
       nav#menu button.active{background:rgba(255,193,7,.16);color:#FFC107;font-weight:600;box-shadow:inset 3px 0 0 #FFC107}
+      nav#menu button.tentang-btn{background:linear-gradient(135deg,#FFB300,#FF6D00);color:#3E2723;font-weight:700;box-shadow:0 4px 14px rgba(255,109,0,.35);margin-top:.5rem}
+      nav#menu button.tentang-btn svg{opacity:1}
+      nav#menu button.tentang-btn:hover,nav#menu button.tentang-btn:focus-visible{background:linear-gradient(135deg,#FFC107,#FF8F00);color:#3E2723;box-shadow:0 6px 18px rgba(255,109,0,.45),inset 0 0 0 1px rgba(255,255,255,.35);transform:translateY(-1px)}
+      nav#menu button.tentang-btn.active{background:linear-gradient(135deg,#FFB300,#FF6D00);color:#3E2723;font-weight:700;box-shadow:0 4px 14px rgba(255,109,0,.35),inset 3px 0 0 #fff}
       nav#menu .navgroup{font-size:.72rem;font-weight:700;letter-spacing:.09em;color:#e8a49d;padding:.95rem .6rem .35rem;user-select:none}
       .sidefoot{padding:.7rem 1.1rem;border-top:1px solid rgba(255,255,255,.14);font-size:.75rem;color:#e0a9a4}
       #btnKeluarSide{display:flex;align-items:center;gap:.6rem;margin:0 .55rem .6rem;padding:.55rem .6rem;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25);color:#ffe3e0;border-radius:8px;font-size:.92rem;font-weight:600;cursor:pointer;text-align:left;min-height:2.5rem;font-family:inherit}
@@ -1395,7 +1399,7 @@ function buildMenu(){
   items.forEach(function(m){
     if(m.group){ grupTertunda="<div class='navgroup' aria-hidden='true'>"+esc(m.group)+"</div>"; return; }
     html+=grupTertunda; grupTertunda="";
-    html+="<button data-view='"+m.id+"' class='"+(m.id===currentView?"active":"")+"'>"+m.ic+"<span>"+esc(m.label)+"</span></button>";
+    html+="<button data-view='"+m.id+"' class='"+(m.id===currentView?"active":"")+(m.id==="tentang"?" tentang-btn":"")+"'>"+m.ic+"<span>"+esc(m.label)+"</span></button>";
   });
   nav.innerHTML=html;
   nav.querySelectorAll("button").forEach(function(b){ b.addEventListener("click",function(){ go(b.getAttribute("data-view")); }); });

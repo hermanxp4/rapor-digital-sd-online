@@ -33,3 +33,11 @@ Fitur baru atas permintaan Herman: menu **Tentang**.
 - Verifikasi: buka aplikasi, di sidebar paling bawah ada menu
   "Tentang" — isinya versi, sekolah, periode aktif, dan di bawah ada
   tulisan "Powered By Hermanxp".
+
+## Gaya tombol Tentang (tambahan, versi yang sama)
+Tombol "Tentang" dibuat menonjol dari menu lain sesuai permintaan
+Herman ("bagus dan keren ya modern"): pill dengan gradasi emas ke
+oranye, teks tebal warna cokelat gelap, bayangan menyala, dan efek
+naik sedikit saat disentuh/diarahkan. Kelas `tentang-btn` dipasang
+di `buildMenu()` khusus untuk menu Tentang; saat halaman Tentang
+aktif, gradasinya tetap dipertahankan.
