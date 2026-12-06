@@ -1214,7 +1214,14 @@ function penggunaAktif(){ var g=sesiGuru(); if(g) return g; return (S.guru&&S.gu
    (tanpa peka huruf besar/kecil) dengan daftar Mata Pelajaran. */
 function ampuanDari(g){
   var out=[];
-  String((g&&g.mapel)||"").split(/[,;]/).forEach(function(nm){
+  var raw=String((g&&g.mapel)||"").trim();
+  if(!raw) return out;
+  /* Nama mapel bisa mengandung koma (mis. "Pendidikan Jasmani, Olahraga,
+     dan Kesehatan") -- cocokkan dulu nama lengkapnya apa adanya; hanya bila
+     tidak cocok, pisah koma/titik koma untuk beberapa ampuan. */
+  var persis=S.mapel.find(function(x){ return (x.nama||"").trim().toLowerCase()===raw.toLowerCase(); });
+  if(persis){ out.push(persis); return out; }
+  raw.split(/[,;]/).forEach(function(nm){
     var t=nm.trim().toLowerCase(); if(!t) return;
     var m=S.mapel.find(function(x){ return (x.nama||"").trim().toLowerCase()===t; });
     if(m && out.indexOf(m)<0) out.push(m);
