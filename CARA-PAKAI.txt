@@ -1,0 +1,39 @@
+RAPOR DIGITAL SD — VERSI ONLINE
+SDN 1 Sungai Danau | Versi 2.0
+
+A. CARA MEMULAI VERSI ONLINE
+1. Buka alamat aplikasi online melalui browser Chrome atau Edge.
+2. Pada pembukaan pertama oleh pemilik aplikasi, pilih “Masuk dengan akun Manus (Admin)” untuk membuat database awal dari data lokal pemilik.
+3. Admin membuka menu Data Guru, memastikan username, peran, mata pelajaran ampuan, dan rombel yang diampu setiap guru sudah benar.
+4. Guru masuk dengan username dan password. Password awal mengikuti password default aplikasi; segera ganti melalui menu Profile.
+5. Data tersimpan otomatis ke database terpusat. Tidak perlu menyalin localStorage antar komputer.
+
+B. HAK AKSES
+- Admin: mengatur sekolah, guru, rombel, mata pelajaran, pengguna, backup/restore, dan finalisasi periode.
+- Guru Mapel: hanya melihat/mengisi mata pelajaran dan rombel yang ditetapkan pada Data Guru. Admin harus memilih “Mata Pelajaran Ampuan” dan “Rombel yang Diampu Guru Mapel”.
+- Wali Kelas: melihat seluruh nilai siswa pada rombel waliannya dan mengisi data pendukung seperti kehadiran, ekstrakurikuler, catatan, dan P5.
+- Kepala Sekolah: mode lihat saja (read-only), termasuk melihat nilai dan menyiapkan pemeriksaan sebelum cetak.
+
+C. ALUR KERJA NILAI
+1. Admin menyiapkan tahun pelajaran, semester, rombel, siswa, mapel, dan penugasan guru.
+2. Guru Mapel mengisi TP dan nilai pada mapel/rombel yang menjadi tugasnya.
+3. Wali Kelas memeriksa seluruh nilai siswa pada rombelnya, melengkapi kehadiran, ekstrakurikuler, catatan, dan data rapor.
+4. Admin/Kepala Sekolah memeriksa rekap dan pratinjau rapor.
+5. Setelah semua data benar, Admin menekan “Finalisasi & Kunci Periode” di Dashboard. Nilai dan data periode tersebut tidak dapat diubah lagi melalui aplikasi.
+6. Rapor dicetak dari data terpusat setelah periode dikunci.
+
+D. KONFLIK DAN SINKRONISASI
+- Setiap penyimpanan memakai nomor versi server (optimistic locking).
+- Bila pengguna lain sudah menyimpan lebih dahulu, aplikasi menolak penyimpanan kedua dan memberi pesan konflik agar halaman dimuat ulang. Data pengguna lain tidak ditimpa.
+- Penyimpanan otomatis memerlukan koneksi internet dan sesi login yang masih aktif.
+- Jika sesi berakhir, masuk kembali sebelum melanjutkan pekerjaan.
+
+E. BACKUP DAN PEMULIHAN
+- Gunakan menu Backup & Restore JSON secara berkala sebagai cadangan tambahan.
+- Backup JSON adalah cadangan aplikasi, sedangkan database online adalah sumber data kerja bersama.
+- Simpan backup di lokasi aman dan jangan mengedit isinya secara manual.
+- Sebelum restore, pastikan periode dan sekolah yang dipilih benar. Restore pada aplikasi online sebaiknya dilakukan oleh Admin dan segera diverifikasi oleh Wali Kelas.
+
+F. VERSI OFFLINE
+- File HTML lama masih dapat dibuka tanpa internet; datanya hanya tersimpan di browser/perangkat tersebut.
+- Data offline tidak otomatis tersambung ke server. Migrasikan dengan langkah pada PANDUAN-MIGRASI-v1.0-ke-v1.1.md.
