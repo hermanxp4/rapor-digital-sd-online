@@ -561,7 +561,7 @@ function defaultState(){
       bobot:{formatif:30, sumatif:70, praktik:0, proyek:0, produk:0, portofolio:0}, pinHash:"", pinSalt:"", fotoProfil:"" },
     role:"admin",
     session:null,
-    guru:[ {id:uid(), nama:"Herman, S.Pd", nip:"", mapel:"Teknologi Informasi dan Komunikasi", waliRombel:"", ampuRombel:[] } ],
+    guru:[ {id:uid(), nama:"Herman, S.Pd", nip:"", mapel:"Teknologi Informasi dan Komunikasi", waliRombel:"", ampuRombel:[], fotoProfil:"" } ],
     rombel:[], siswa:[], mapel:defaultMapel(), tp:[],
     nilai:[], kehadiran:[], ekskul:[], catatan:{}, p5:{}, arsip:[], ketercapaian:{}
   };
@@ -784,10 +784,33 @@ function saveLocal(){
   try{ var sesi=S.session; S.session=null; try{ localStorage.setItem(LS_KEY,JSON.stringify(S)); } finally{ S.session=sesi; } }
   catch(e){ toast("Penyimpanan penuh/gagal: "+e.message,"err"); }
 }
+/* Foto profil dulu disimpan sekali di S.settings.fotoProfil (milik bersama),
+   sehingga foto Admin tampil di profil semua guru. Pindahkan foto bersama
+   itu ke data guru Herman (pemiliknya) dan kosongkan tempat bersama itu.
+   Hanya guru yang dikenali pasti sebagai Herman yang menerima foto ini;
+   bila data Herman tidak ada di perangkat ini (mis. akun guru yang hanya
+   menerima datanya sendiri), tempat bersama itu cukup dikosongkan. */
+function migrasiFotoProfil(){
+  if(!S||!S.settings) return false;
+  var lama=String(S.settings.fotoProfil||"");
+  if(!lama) return false;
+  var target=null;
+  (S.guru||[]).forEach(function(g){
+    if(target) return;
+    if(String(g.username||"").trim().toLowerCase()==="herman") target=g;
+  });
+  if(!target) (S.guru||[]).forEach(function(g){
+    if(target) return;
+    if(String(g.nama||"").trim().toLowerCase()==="herman, s.pd") target=g;
+  });
+  if(target && !target.fotoProfil) target.fotoProfil=lama;
+  S.settings.fotoProfil="";
+  return true;
+}
 function load(){
-  try{ var raw=localStorage.getItem(LS_KEY); if(raw){ S=JSON.parse(raw); if(S&&S.settings){ var ch=false; if(!S.ketercapaian){S.ketercapaian={};ch=true;} if(S.settings.fotoProfil===undefined){S.settings.fotoProfil="";ch=true;} if(S.sekolah&&S.sekolah.ttdKepsek===undefined){S.sekolah.ttdKepsek="";ch=true;} if(S.sekolah&&S.sekolah.stempel===undefined){S.sekolah.stempel="";ch=true;} if(Array.isArray(S.guru)) S.guru.forEach(function(g){if(g.ttd===undefined){g.ttd="";ch=true;}if(!Array.isArray(g.ampuRombel)){g.ampuRombel=[];ch=true;}}); if(S.session!==null){S.session=null;ch=true;}
+  try{ var raw=localStorage.getItem(LS_KEY); if(raw){ S=JSON.parse(raw); if(S&&S.settings){ var ch=false; if(!S.ketercapaian){S.ketercapaian={};ch=true;} if(S.settings.fotoProfil===undefined){S.settings.fotoProfil="";ch=true;} if(S.sekolah&&S.sekolah.ttdKepsek===undefined){S.sekolah.ttdKepsek="";ch=true;} if(S.sekolah&&S.sekolah.stempel===undefined){S.sekolah.stempel="";ch=true;} if(Array.isArray(S.guru)) S.guru.forEach(function(g){if(g.ttd===undefined){g.ttd="";ch=true;}if(g.fotoProfil===undefined){g.fotoProfil="";ch=true;}if(!Array.isArray(g.ampuRombel)){g.ampuRombel=[];ch=true;}}); if(S.session!==null){S.session=null;ch=true;}
         if(S.settings.pin!==undefined){if(S.settings.pin&&!S.settings.pinHash){S.settings.pinSalt=randomSalt();S.settings.pinHash="legacy$"+hashSandi(String(S.settings.pin),S.settings.pinSalt);}delete S.settings.pin;ch=true;}
-        if(S.settings.pinHash===undefined){S.settings.pinHash="";ch=true;} if(S.settings.pinSalt===undefined){S.settings.pinSalt="";ch=true;} if(imporGuruSeed())ch=true; if(migrasiMapelPilihan())ch=true; if(migrasiMapelAgamaSeni())ch=true; if(migrasiBersihSiswaRusak())ch=true; if(migrasiContohRaporKelas4())ch=true; if(migrasiNamaRombel())ch=true; if(paksaPeranLogin())ch=true; if(ch)saveLocal(); return; }}}catch(e){}
+        if(S.settings.pinHash===undefined){S.settings.pinHash="";ch=true;} if(S.settings.pinSalt===undefined){S.settings.pinSalt="";ch=true;} if(imporGuruSeed())ch=true; if(migrasiMapelPilihan())ch=true; if(migrasiMapelAgamaSeni())ch=true; if(migrasiBersihSiswaRusak())ch=true; if(migrasiContohRaporKelas4())ch=true; if(migrasiNamaRombel())ch=true; if(paksaPeranLogin())ch=true; if(migrasiFotoProfil())ch=true; if(ch)saveLocal(); return; }}}catch(e){}
   S=defaultState(); imporGuruSeed(); saveLocal();
 }
 async function onlineJson(url,options){options=options||{};options.credentials="same-origin";var r=await fetch(url,options),d={};try{d=await r.json();}catch(e){}return{ok:r.ok,status:r.status,data:d};}
@@ -1401,7 +1424,7 @@ function render(){
   var nmUser=gUser?(gUser.nama||"Guru"):"Guru";
   document.getElementById("topUserName").textContent=nmUser;
   var av=document.getElementById("topAvatar");
-  if(S.settings.fotoProfil) av.innerHTML="<img src='"+safeImageSrc(S.settings.fotoProfil)+"' alt=''/>";
+  var fotoAv=gUser&&gUser.fotoProfil; if(fotoAv) av.innerHTML="<img src='"+safeImageSrc(fotoAv)+"' alt=''/>";
   else av.textContent=inisialNama(nmUser);
   document.getElementById("topUserRole").textContent=labelPeran(S.role);
   applyRoleLock();
@@ -1549,7 +1572,7 @@ VIEWS.profile=function(){
   var namaLengkap=g?(g.nama||""):"";
   var pg=pisahGelar(namaLengkap);
   var rWali=(g&&g.waliRombel)?rombelById(g.waliRombel):null;
-  var foto=S.settings.fotoProfil||"";
+  var foto=(g&&g.fotoProfil)||"";
   function baris(lbl,val){ return "<tr><td>"+esc(lbl)+"</td><td>: "+esc(val&&String(val).trim()?val:"—")+"</td></tr>"; }
   var h=pageHead("PROFIL PENGGUNA","Profil guru pemakai aplikasi. Rincian diambil dari data yang tersimpan di menu Data Guru.");
   h+="<div class='profwrap'>"
@@ -1634,7 +1657,7 @@ BINDS.profile=function(){
     if(!/^image\/(jpeg|png)$/.test(f.type)&&!/\.(jpe?g|png)$/i.test(f.name)){ toast("Format file harus .jpg, .jpeg, atau .png.","err"); return; }
     if(f.size>1024*1024){ toast("Ukuran foto melebihi batas maks. 1 Mb.","err"); return; }
     var rd=new FileReader();
-    rd.onload=function(){ S.settings.fotoProfil=String(rd.result||""); save(); render(); toast("Foto profil tersimpan dan dipakai sebagai avatar."); };
+    rd.onload=function(){ var gg=penggunaAktif(); if(gg) gg.fotoProfil=String(rd.result||""); save(); render(); toast("Foto profil tersimpan dan dipakai sebagai avatar."); };
     rd.onerror=function(){ toast("Gagal membaca file foto.","err"); };
     rd.readAsDataURL(f);
   };
@@ -1711,7 +1734,7 @@ VIEWS.guru=function(){
   return h+"</table></div>";
 };
 function guruForm(g){
-  g=g||{nama:"",nip:"",username:"",nuptk:"",jk:"",jenisPtk:"Guru",peran:"",mapel:"",waliRombel:"",ampuRombel:[]};
+  g=g||{nama:"",nip:"",username:"",nuptk:"",jk:"",jenisPtk:"Guru",peran:"",mapel:"",waliRombel:"",ampuRombel:[],fotoProfil:""};
   var opts="<option value=''>— Bukan wali kelas —</option>"+S.rombel.map(function(r){ return "<option value='"+r.id+"'"+(g.waliRombel===r.id?" selected":"")+">"+esc(r.nama)+" (Kelas "+r.kelas+")</option>"; }).join("");
   /* Dropdown ampuan hanya berisi delapan mapel bidang (MAPEL_BIDANG),
      dalam urutan itu, dan hanya yang benar-benar terdaftar di data Mata
@@ -3707,7 +3730,7 @@ function validateRestoreData(data){
   data.settings.pinHash=String(data.settings.pinHash||""); data.settings.pinSalt=String(data.settings.pinSalt||"");
   ["fotoProfil"].forEach(function(k){ if(data.settings[k]&&!validImageData(data.settings[k])) data.settings[k]=""; });
   if(data.sekolah){ ["ttdKepsek","stempel"].forEach(function(k){ if(data.sekolah[k]&&!validImageData(data.sekolah[k])) data.sekolah[k]=""; }); }
-  data.guru.forEach(function(g){ if(g.ttd&&!validImageData(g.ttd)) g.ttd=""; });
+  data.guru.forEach(function(g){ if(g.ttd&&!validImageData(g.ttd)) g.ttd=""; if(g.fotoProfil&&!validImageData(g.fotoProfil)) g.fotoProfil=""; });
   data.session=null;
   return data;
 }
@@ -4411,7 +4434,7 @@ function syncCtx(){
 }
 async function init(){
   load();
-  try{await onlineHydrate();}catch(e){ONLINE.server=false;}
+  try{await onlineHydrate();}catch(e){ONLINE.server=false;} if(migrasiFotoProfil()&&(S.role==="admin"||S.role==="kepsek"))saveLocal();
   buildMenu(); syncCtx(); render();
   document.getElementById("ctxTahun").addEventListener("change",function(){ if(ONLINE.authenticated&&S.role!=="admin"){ toast("Periode hanya dapat diubah Admin.","err"); syncCtx(); return; } if(ONLINE.authenticated&&!confirm("Ubah Tahun Pelajaran menjadi "+this.value+" untuk SELURUH sekolah?")){ syncCtx(); return; } S.settings.tahun=this.value; save(); render(); });
   document.getElementById("ctxSemester").addEventListener("change",function(){ if(ONLINE.authenticated&&S.role!=="admin"){ toast("Periode hanya dapat diubah Admin.","err"); syncCtx(); return; } if(ONLINE.authenticated&&!confirm("Ubah Semester menjadi "+this.value+" untuk SELURUH sekolah?")){ syncCtx(); return; } S.settings.semester=this.value; save(); render(); });
