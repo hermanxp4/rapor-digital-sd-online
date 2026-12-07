@@ -1360,7 +1360,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.8";
+var APP_VERSION="2.0.9";
 var MENU=[
   {id:"dashboard", label:"Dashboard", ic:icon("<rect x='3' y='3' width='7' height='9' rx='1'/><rect x='14' y='3' width='7' height='5' rx='1'/><rect x='14' y='12' width='7' height='9' rx='1'/><rect x='3' y='16' width='7' height='5' rx='1'/>")},
   {id:"profile", label:"Profile", ic:icon("<rect x='2' y='5' width='20' height='14' rx='2'/><circle cx='8.5' cy='11' r='2'/><path d='M5.6 16c.5-1.5 1.5-2.2 2.9-2.2s2.4.7 2.9 2.2M14 9.5h5M14 13.5h5'/>")},
@@ -2971,7 +2971,15 @@ function gabungDeskripsi(n,siswaId,mapelId,na){
     if(t||r) return [t,r].filter(function(x){return x;}).join(" ");
     if(n.deskripsi && String(n.deskripsi).trim()) return String(n.deskripsi).trim();
   }
-  if(na!==null) return buatDeskripsi(siswaId,mapelId);
+  if(na!==null){
+    /* v2.0.9: bila guru sudah mencentang TP di Input Nilai, deskripsi
+       rapor memakai centangan itu (buatDeskripsiDua); bila belum ada
+       centangan, kata-kata lama (buatDeskripsi) tidak berubah. */
+    var tpsD=tpUntukDeskripsi(siswaId,mapelId), ketD=getKet(siswaId,mapelId);
+    var adaTanda=tpsD.some(function(t){ return ketD[t.id]==="Tercapai"||ketD[t.id]==="Belum"; });
+    if(adaTanda){ var au=buatDeskripsiDua(siswaId,mapelId); var gab=[au.tinggi,au.rendah].filter(function(x){return x;}).join(" "); if(gab) return gab; }
+    return buatDeskripsi(siswaId,mapelId);
+  }
   return "Belum dinilai pada semester ini.";
 }
 function raporData(s){
@@ -3601,7 +3609,7 @@ VIEWS.panduan=function(){
   +"<li style='margin:.35rem 0'>Untuk jumlah banyak, gunakan panel <b>Import TP</b>: unduh format impor XLSX (nama file mengikuti mapel yang dipilih, mis. F_TP_Seni_Budaya.xlsx), isi di Excel, lalu impor kembali. File CSV format lama juga tetap dapat diimpor.</li>"
   +"<li style='margin:.35rem 0'>TP berstatus <b>Aktif</b> dipakai sebagai dasar ketercapaian dan generator deskripsi capaian. TP yang sudah tidak dipakai cukup dinonaktifkan, tidak perlu dihapus.</li></ol></div>"
   +"<div class='card'><h3>Tahap 4 — Penilaian</h3><ol style='margin:.2rem 0 .2rem 1.2rem;padding:0'>"
-  +"<li style='margin:.35rem 0'><b>Input Nilai Rapor:</b> pilih kelas dan mata pelajaran, lalu isi <b>satu nilai akhir</b> (0–100) untuk setiap siswa. Lewat tombol <b>Lihat dan Edit Ketercapaian TP</b> guru menandai TP yang sudah dicapai siswa — dari tanda ini deskripsi capaian tertinggi dan terendah terisi otomatis. Bila nilai perlu dirinci, buka lipatan <b>Input Komponen Nilai</b> (formatif, sumatif, praktik, proyek, produk, portofolio). Simpan dengan tombol <b>Simpan Nilai Akhir</b> di bagian atas atau bawah tabel, atau pintasan keyboard <b>Ctrl+S</b> (Mac: Cmd+S).</li>"
+  +"<li style='margin:.35rem 0'><b>Input Nilai Rapor:</b> pilih kelas dan mata pelajaran, lalu isi <b>satu nilai akhir</b> (0–100) untuk setiap siswa. Centang TP di dua kolom (<b>Tercapai dengan Optimal</b> / <b>Perlu Peningkatan</b>) — satu TP hanya bisa dicentang di satu kolom — dari centangan ini deskripsi capaian tertinggi dan terendah di rapor terisi otomatis. Bila nilai perlu dirinci, buka lipatan <b>Input Komponen Nilai</b> (formatif, sumatif, praktik, proyek, produk, portofolio). Simpan dengan tombol <b>Simpan Nilai Akhir</b> di bagian atas atau bawah tabel, atau pintasan keyboard <b>Ctrl+S</b> (Mac: Cmd+S).</li>"
   +"<li style='margin:.35rem 0'><b>Nilai Tersimpan:</b> periksa hasil pengolahan nilai akhir seluruh mapel per rombel. Di halaman ini bobot komponen penilaian diatur (bawaan Formatif 30% + Sumatif 70%) dan rekap nilai dapat diekspor ke CSV. Siswa yang belum lengkap nilainya ditandai <b>Belum lengkap</b> — nilai yang kosong tidak pernah dihitung sebagai nol.</li>"
   +"<li style='margin:.35rem 0'><b>Deskripsi:</b> buat deskripsi capaian secara otomatis dari TP dan nilai yang sebenarnya, periksa dan sunting bahasanya bila perlu, lalu simpan. Deskripsi inilah yang tercetak di rapor.</li></ol></div>"
   +"<div class='card'><h3>Tahap 5 — Kelengkapan Rapor oleh Wali Kelas</h3><ol style='margin:.2rem 0 .2rem 1.2rem;padding:0'>"
