@@ -1358,7 +1358,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.6";
+var APP_VERSION="2.0.7";
 var MENU=[
   {id:"dashboard", label:"Dashboard", ic:icon("<rect x='3' y='3' width='7' height='9' rx='1'/><rect x='14' y='3' width='7' height='5' rx='1'/><rect x='14' y='12' width='7' height='9' rx='1'/><rect x='3' y='16' width='7' height='5' rx='1'/>")},
   {id:"profile", label:"Profile", ic:icon("<rect x='2' y='5' width='20' height='14' rx='2'/><circle cx='8.5' cy='11' r='2'/><path d='M5.6 16c.5-1.5 1.5-2.2 2.9-2.2s2.4.7 2.9 2.2M14 9.5h5M14 13.5h5'/>")},
@@ -2025,7 +2025,7 @@ VIEWS.mapel=function(){
     if(!items.length) h+="<p class='small muted'>Belum ada mata pelajaran pada kelompok ini.</p>";
     else { h+="<table class='tbl'><tr><th>Mata Pelajaran</th><th>KKTP</th><th>TP Terdaftar</th><th style='width:170px'>Aksi</th></tr>";
       items.forEach(function(m){ var jtp=S.tp.filter(function(t){return t.mapelId===m.id;}).length;
-        h+="<tr><td><b>"+esc(m.nama)+"</b></td><td>"+(num(m.kktp)!==null?m.kktp:"Umum ("+S.settings.kktp+")")+"</td><td>"+jtp+"</td>"
+        h+="<tr><td><b>"+esc(m.nama)+"</b>"+(m.tampilRapor===false?" <span class='pill warn'>tidak dicetak</span>":"")+"</td><td>"+(num(m.kktp)!==null?m.kktp:"Umum ("+S.settings.kktp+")")+"</td><td>"+jtp+"</td>"
           +"<td><button class='btn ghost small' data-edit='"+m.id+"'>Edit</button> <button class='btn danger small' data-del='"+m.id+"'>Hapus</button></td></tr>"; });
       h+="</table>"; }
     h+="</div>";
@@ -2039,11 +2039,12 @@ function mapelForm(m){
     +"<div class='field'><label class='flabel'>Nama Mata Pelajaran</label><input id='mfNama' value='"+esc(m.nama)+"'/></div>"
     +"<div class='field'><label class='flabel'>Kelompok</label><select id='mfKel'>"+kopts+"</select></div>"
     +"<div class='field'><label class='flabel'>KKTP Mata Pelajaran (opsional, 0–100)</label><input id='mfKktp' type='number' min='0' max='100' value='"+esc(m.kktp==null?"":m.kktp)+"' placeholder='Kosongkan = pakai KKTP umum "+S.settings.kktp+"'/></div>"
+    +"<div class='field'><label class='flabel' style='display:flex;align-items:center;gap:.5rem;cursor:pointer'><input type='checkbox' id='mfTampil'"+(m.tampilRapor===false?"":" checked")+"/> Tampilkan di cetak rapor</label><p class='small muted' style='margin:.3rem 0 0'>Bila tidak dicentang, mapel ini tidak muncul di cetakan rapor (pratinjau, PDF, HTML). Nilai, TP, dan menu lain tidak berubah; bisa dicentang lagi kapan saja.</p></div>"
     +"<div class='modal-actions'><button class='btn ghost' data-close='1'>Batal</button><button class='btn' id='mfSave'>Simpan</button></div>");
   document.getElementById("mfSave").onclick=function(){
     var nama=document.getElementById("mfNama").value.trim(); if(!nama){ toast("Nama mata pelajaran wajib diisi.","err"); return; }
     var kk=document.getElementById("mfKktp").value; if(kk!==""&&(isNaN(kk)||kk<0||kk>100)){ toast("KKTP harus 0–100.","err"); return; }
-    var data={nama:nama, kelompok:document.getElementById("mfKel").value, kktp:kk===""?"":parseFloat(kk)};
+    var data={nama:nama, kelompok:document.getElementById("mfKel").value, kktp:kk===""?"":parseFloat(kk), tampilRapor:document.getElementById("mfTampil").checked};
     if(m.id){ Object.assign(mapelById(m.id),data); } else { data.id=uid(); S.mapel.push(data); }
     save(); closeModal(); render(); toast("Mata pelajaran tersimpan.");
   };
@@ -2941,7 +2942,12 @@ function mapelKitabUntuk(s){
   return S.mapel.find(function(m){ return (m.nama||"").trim().toLowerCase()===target; })||null;
 }
 function mapelUntukRapor(s,r){
-  /* Mapel diambil dari daftar Mata Pelajaran aplikasi. IPAS baru muncul
+  /* Mapel diambil dari daftar Mata Pelajaran aplikasi. Mapel yang
+     dicentang "Tampilkan di cetak rapor" = false (di formulir Mata
+     Pelajaran) tidak masuk rapor sama sekali — berlaku untuk wajib,
+     pilihan, maupun baris TIK. Nilai/TP mapel itu tetap tersimpan dan
+     tetap tampil di menu lain (Input Nilai, Leger, Cek Kelengkapan).
+     IPAS baru muncul
      mulai Kelas 3 — kecuali bila siswa sudah mempunyai nilai/deskripsi
      pada mapel tersebut. TIK (Informatika) tampil tepat satu kali: di
      kelompok Pilihan sebagai baris terakhir — nomor 3, setelah mapel
@@ -2951,6 +2957,7 @@ function mapelUntukRapor(s,r){
      belum ada nilainya ("belum dinilai"), bukan disembunyikan. */
   var kelas=r?parseInt(r.kelas,10):0;
   function tampil(m){
+    if(m.tampilRapor===false) return false;
     var rec=getNilai(s.id,m.id);
     if(rec && (nilaiAkhir(rec)!==null || (rec.deskripsi && rec.deskripsi.trim()))) return true;
     if(kelas>=1 && kelas<3 && /ipas|ilmu pengetahuan alam/i.test(m.nama)) return false;
@@ -2962,7 +2969,7 @@ function mapelUntukRapor(s,r){
   var res={ wajib:ambil(GRUP_WAJIB), pilihan:ambil(GRUP_PILIHAN) };
   /* Baris Agama tetap di posisi Wajib nomor 1. */
   if(agamaPilih){ var wi=res.wajib.indexOf(agamaPilih); if(wi>0){ res.wajib.splice(wi,1); res.wajib.unshift(agamaPilih); } }
-  if(kelas>=3){ S.mapel.forEach(function(m){ if(isTIK(m)) res.pilihan.push(m); }); }
+  if(kelas>=3){ S.mapel.forEach(function(m){ if(isTIK(m) && m.tampilRapor!==false) res.pilihan.push(m); }); }
   /* Urutan resmi kelompok Pilihan: 1 mapel kitab suci sesuai agama
      siswa (Al-Qur'an untuk Islam, Alkitab untuk Kristen/Katolik;
      Hindu/Buddha/Khonghucu tanpa mapel kitab sehingga Budaya Banjar
