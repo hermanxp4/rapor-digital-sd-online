@@ -1360,7 +1360,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.10";
+var APP_VERSION="2.0.11";
 var MENU=[
   {id:"dashboard", label:"Dashboard", ic:icon("<rect x='3' y='3' width='7' height='9' rx='1'/><rect x='14' y='3' width='7' height='5' rx='1'/><rect x='14' y='12' width='7' height='9' rx='1'/><rect x='3' y='16' width='7' height='5' rx='1'/>")},
   {id:"profile", label:"Profile", ic:icon("<rect x='2' y='5' width='20' height='14' rx='2'/><circle cx='8.5' cy='11' r='2'/><path d='M5.6 16c.5-1.5 1.5-2.2 2.9-2.2s2.4.7 2.9 2.2M14 9.5h5M14 13.5h5'/>")},
@@ -2455,8 +2455,8 @@ VIEWS.akhir=function(){
     +"<div class='spacer'></div><button class='btn ghost' id='btnRekapCSV'>Ekspor Rekap Nilai (CSV)</button></div>";
   var sis=siswaSorted(S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===ctx().tahun;}));
   if(!sis.length) return h+emptyBox("Belum ada siswa di rombel ini","Tambahkan siswa lewat menu Data Peserta Didik.");
-  h+="<div class='tblwrap'><table class='tbl'><tr><th>Peserta Didik</th>"+mListAk.map(function(m){return "<th style='text-align:center'>"+esc(m.nama)+"</th>";}).join("")+"<th style='text-align:center'>Rata-rata</th><th>Status</th></tr>";
-  sis.forEach(function(s){ var vals=[], lengkap=true;
+  h+="<div class='tblwrap'><table class='tbl'><tr><th>Peserta Didik</th>"+mListAk.map(function(m){return "<th style='text-align:center'>"+esc(m.nama)+"</th>";}).join("")+"<th style='text-align:center'>Rata-rata</th><th style='text-align:center'>Peringkat</th><th>Status</th></tr>";
+  var dataAk=sis.map(function(s){ var vals=[], lengkap=true;
     var cells=mListAk.map(function(m){ var n=getNilai(s.id,m.id); var na=nilaiAkhir(n);
       if(na===null){ lengkap=false; return "<td style='text-align:center'><span class='pill warn'>belum dinilai</span></td>"; }
       vals.push(na);
@@ -2464,8 +2464,13 @@ VIEWS.akhir=function(){
       if(tdkLengkap) lengkap=false;
       return "<td style='text-align:center'><b>"+fmtN(na)+"</b><br/><span class='small muted'>"+predikat(na,m.id)+(tdkLengkap?" · sebagian":"")+"</span></td>"; }).join("");
     var rata=vals.length? Math.round(vals.reduce(function(a,b){return a+b;},0)/vals.length*100)/100 : null;
-    h+="<tr><td><b>"+esc(s.nama)+"</b></td>"+cells+"<td style='text-align:center'><b>"+(rata===null?"–":fmtN(rata))+"</b></td><td>"+(lengkap?"<span class='pill ok'>Lengkap</span>":"<span class='pill warn'>Belum lengkap</span>")+"</td></tr>"; });
-  h+="</table></div><p class='small muted' style='margin-top:.5rem'>KKTP umum: "+S.settings.kktp+" (per mapel dapat berbeda — lihat menu Mata Pelajaran). Predikat: ≥90 Sangat Baik · ≥80 Baik · ≥KKTP Cukup · di bawah KKTP Perlu Bimbingan.</p>";
+    return {s:s, cells:cells, rata:rata, lengkap:lengkap}; });
+  /* Peringkat per rombel dari rata-rata tertinggi; rata-rata sama
+     berbagi peringkat yang sama (1, 2, 2, 4); siswa tanpa nilai
+     tidak diberi peringkat. */
+  dataAk.forEach(function(d){ d.rank=d.rata===null?null:(1+dataAk.filter(function(x){ return x.rata!==null && x.rata>d.rata; }).length); });
+  dataAk.forEach(function(d){ h+="<tr><td><b>"+esc(d.s.nama)+"</b></td>"+d.cells+"<td style='text-align:center'><b>"+(d.rata===null?"–":fmtN(d.rata))+"</b></td><td style='text-align:center'>"+(d.rank===null?"–":"<b>"+d.rank+"</b>")+"</td><td>"+(d.lengkap?"<span class='pill ok'>Lengkap</span>":"<span class='pill warn'>Belum lengkap</span>")+"</td></tr>"; });
+  h+="</table></div><p class='small muted' style='margin-top:.5rem'>KKTP umum: "+S.settings.kktp+" (per mapel dapat berbeda — lihat menu Mata Pelajaran). Predikat: ≥90 Sangat Baik · ≥80 Baik · ≥KKTP Cukup · di bawah KKTP Perlu Bimbingan. Peringkat dihitung per rombel dari rata-rata tertinggi; rata-rata sama berbagi peringkat yang sama.</p>";
   return h;
 };
 BINDS.akhir=function(){
@@ -2479,12 +2484,14 @@ BINDS.akhir=function(){
   var sel=document.getElementById("akRombel"); if(sel) sel.onchange=function(){ viewState.akhir.rombel=this.value; render(); };
   var ex=document.getElementById("btnRekapCSV"); if(ex) ex.onclick=function(){
     var st=viewState.akhir;
-    var rows=[["NIS","Nama"].concat(mapelPilihan().map(function(m){return m.nama;})).concat(["Rata-rata"])];
-    siswaSorted(S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===ctx().tahun;})).forEach(function(s){
+    var rows=[["NIS","Nama"].concat(mapelPilihan().map(function(m){return m.nama;})).concat(["Rata-rata","Peringkat"])];
+    var exData=siswaSorted(S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===ctx().tahun;})).map(function(s){
       var row=[s.nis,s.nama]; var vals=[];
       mapelPilihan().forEach(function(m){ var na=nilaiAkhir(getNilai(s.id,m.id)); row.push(na===null?"":fmtN(na)); if(na!==null) vals.push(na); });
-      row.push(vals.length?fmtN(Math.round(vals.reduce(function(a,b){return a+b;},0)/vals.length*100)/100):"");
-      rows.push(row); });
+      var rata=vals.length?Math.round(vals.reduce(function(a,b){return a+b;},0)/vals.length*100)/100:null;
+      return {row:row, rata:rata}; });
+    exData.forEach(function(d){ d.rank=d.rata===null?null:(1+exData.filter(function(x){ return x.rata!==null && x.rata>d.rata; }).length); });
+    exData.forEach(function(d){ d.row.push(d.rata===null?"":fmtN(d.rata)); d.row.push(d.rank===null?"":String(d.rank)); rows.push(d.row); });
     downloadFile("rekap-nilai-"+ctx().tahun.replace("/","-")+"-"+ctx().semester+".csv","﻿"+toCSV(rows),"text/csv;charset=utf-8");
     toast("Rekap nilai diunduh.");
   };
