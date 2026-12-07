@@ -225,7 +225,9 @@
       table.tbl.erapor th.grp{text-align:center;font-size:.95rem}
       table.tbl.erapor td{vertical-align:top}
       .erapor input.nilai-tunggal{width:84px;text-align:center;font-weight:700}
-      .erapor textarea{width:100%;min-height:96px}
+      .erapor .tpline{display:flex;gap:.45rem;align-items:flex-start;margin:.35rem 0;font-size:.92rem;line-height:1.35;cursor:pointer}
+      .erapor .tpline input{flex:0 0 auto;width:17px;height:17px;margin-top:.1rem;accent-color:#B71C1C;cursor:pointer}
+      .erapor .tpline input:disabled{cursor:not-allowed}
       .erapor .nisn{white-space:nowrap}
       #modalRoot .box.wide{width:min(980px,96vw)}
       .ketmat th.tpcol{font-size:.78rem;text-transform:none;letter-spacing:0;min-width:150px}
@@ -1358,7 +1360,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.7";
+var APP_VERSION="2.0.8";
 var MENU=[
   {id:"dashboard", label:"Dashboard", ic:icon("<rect x='3' y='3' width='7' height='9' rx='1'/><rect x='14' y='3' width='7' height='5' rx='1'/><rect x='14' y='12' width='7' height='9' rx='1'/><rect x='3' y='16' width='7' height='5' rx='1'/>")},
   {id:"profile", label:"Profile", ic:icon("<rect x='2' y='5' width='20' height='14' rx='2'/><circle cx='8.5' cy='11' r='2'/><path d='M5.6 16c.5-1.5 1.5-2.2 2.9-2.2s2.4.7 2.9 2.2M14 9.5h5M14 13.5h5'/>")},
@@ -2283,7 +2285,7 @@ BINDS.tp=function(){
    ===================================================================== */
 VIEWS.input=function(){
   var st=viewState.input||(viewState.input={rombel:"",mapel:""});
-  var h=pageHead("INPUT NILAI AKHIR RAPOR SISWA","Nilai akhir per siswa per mapel diisi langsung (satu nilai) · "+ctx().semester+" "+ctx().tahun+". Nilai kosong = belum dinilai (bukan nol). Rentang nilai 0–100.");
+  var h=pageHead("INPUT NILAI AKHIR RAPOR SISWA","Nilai akhir dan centang TP per siswa per mapel (seperti e-Rapor) · "+ctx().semester+" "+ctx().tahun+". Nilai kosong = belum dinilai (bukan nol). Rentang nilai 0–100.");
   if(!S.rombel.length||!S.mapel.length) return h+emptyBox("Data dasar belum lengkap","Buat rombongan belajar dan mata pelajaran terlebih dahulu.");
   if(ampuanBelumDiatur()) h+=catatanAmpuanHTML();
   if(!st.rombel || !rombelById(st.rombel)) st.rombel=S.rombel[0].id;
@@ -2295,42 +2297,37 @@ VIEWS.input=function(){
     +"<div class='field' style='margin:0'><label class='flabel' for='inMapel'>Pilih Mapel</label><select id='inMapel'>"+mPilihIn.map(function(x){return "<option value='"+x.id+"'"+(st.mapel===x.id?" selected":"")+">"+esc(namaMapelTampil(x))+"</option>";}).join("")+"</select></div>"
     +"</div></div>";
   h+="<div class='toolbar'><span class='small muted'>Pintasan simpan: <b>Ctrl+S</b> (Mac: <b>Cmd+S</b>)</span><div class='spacer'></div>"
-    +"<button class='btn ghost' id='btnAutoDesk'>Isi Otomatis dari TP</button>"
-    +"<button class='btn marun' id='btnKetercapaian'>Lihat dan Edit Ketercapaian TP</button>"
     +"<button class='btn' id='btnSaveAkhirTop'>Simpan Nilai Akhir</button></div>";
   var sis=siswaSorted(S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===ctx().tahun;}));
   if(!sis.length) return h+emptyBox("Belum ada siswa di rombel ini","Tambahkan siswa ke rombel ini pada tahun pelajaran "+ctx().tahun+" lewat menu Data Peserta Didik.");
-  var adaLegacy=false;
   h+="<div class='tblwrap'><table class='tbl erapor' id='tblNilaiAkhir'><tr><th rowspan='2' style='width:40px'>No</th><th rowspan='2'>Nama Siswa</th><th rowspan='2' style='width:130px'>NISN / NIS</th><th colspan='3' class='grp'>Nilai Rapor dan Deskripsi Capaian Kompetensi Siswa</th></tr>"
-    +"<tr><th style='width:110px'>Nilai</th><th>Deskripsi Capaian Tertinggi</th><th>Deskripsi Capaian Terendah</th></tr>";
+    +"<tr><th style='width:110px'>Nilai</th><th>TP Yang diukur dan Tercapai dengan Optimal</th><th>TP yang diukur dan Perlu Peningkatan</th></tr>";
+  var tps=tpUntukRombel(st.rombel,st.mapel);
   sis.forEach(function(s,i){
     var n=getNilai(s.id,st.mapel);
     var na=nilaiAkhir(n);
     var tung=num(n?n.nilaiTunggal:null);
     var kompNa=null;
     if(tung===null && n){ var tmp={}; KOMPONEN.forEach(function(k){ tmp[k.key]=n[k.key]; }); kompNa=nilaiAkhir(tmp); }
-    /* Isi otomatis (hanya tampil; belum tersimpan sampai tombol Simpan
-       ditekan), per kolom yang masih kosong — tetapi tidak bila
-       deskripsi lama (menu Deskripsi) masih tersimpan, supaya teks yang
-       sudah ditulis guru tidak tertimpa diam-diam. */
-    var dt=n&&n.deskTinggi?n.deskTinggi:"", dr=n&&n.deskRendah?n.deskRendah:"";
-    var legacy=n&&n.deskripsi?String(n.deskripsi).trim():"";
-    if(legacy && !dt && !dr) adaLegacy=true;
-    if(na!==null && !legacy && (!dt||!dr)){ var au=buatDeskripsiDua(s.id,st.mapel); if(!dt) dt=au.tinggi; if(!dr) dr=au.rendah; }
+    var ket=getKet(s.id,st.mapel);
+    function selTP(t,val){
+      var v=ket[t.id]||"";
+      var dis=(val==="Tercapai"&&v==="Belum")||(val==="Belum"&&v==="Tercapai");
+      return "<label class='tpline'><input type='checkbox' data-tp='"+t.id+"' data-tp-val='"+val+"'"+(v===val?" checked":"")+(dis?" disabled":"")+"/>"+"<span>"+esc(t.tp)+"</span></label>";
+    }
     h+="<tr data-siswa='"+s.id+"'><td>"+(i+1)+"</td><td><b>"+esc(s.nama)+"</b></td>"
       +"<td class='nisn'>"+esc(s.nisn||"-")+"<br/>/ "+esc(s.nis||"-")+"</td>"
       +"<td><input class='nilai-tunggal' type='number' min='0' max='100' step='0.01' data-nilai-tunggal='1' value='"+(tung===null?"":tung)+"' placeholder='—'/>"
       +(tung!==null?"<div><span class='pill info'>tunggal</span></div>"
         : (kompNa!==null?"<div class='small muted'>Komponen: "+fmtN(kompNa)+"</div>":"<div class='small muted'>belum dinilai</div>"))
       +"</td>"
-      +"<td><textarea data-desk-tinggi='1' rows='3'>"+esc(dt)+"</textarea></td>"
-      +"<td><textarea data-desk-rendah='1' rows='3'>"+esc(dr)+"</textarea></td></tr>";
+      +"<td>"+(tps.length?tps.map(function(t){ return selTP(t,"Tercapai"); }).join(""):"<span class='small muted'>Belum ada TP aktif untuk mapel ini — tambahkan di menu Tujuan Pembelajaran.</span>")+"</td>"
+      +"<td>"+(tps.length?tps.map(function(t){ return selTP(t,"Belum"); }).join(""):"<span class='small muted'>Belum ada TP aktif untuk mapel ini — tambahkan di menu Tujuan Pembelajaran.</span>")+"</td></tr>";
   });
   h+="</table></div>";
-  if(adaLegacy) h+="<div class='note small'>Sebagian siswa masih memakai <b>deskripsi lama</b> (satu paragraf, dari menu Deskripsi) — kolom Tertinggi/Terendah di atas dibiarkan kosong supaya deskripsi lama itu tetap dipakai di rapor. Isi kedua kolom untuk menggantikannya, atau gunakan tombol <b>Isi Otomatis dari TP</b> (akan meminta konfirmasi sebelum menimpa).</div>";
   h+="<div class='toolbar' style='margin-top:1rem'><button class='btn' id='btnSaveAkhir'>Simpan Nilai Akhir</button>"
     +"<button class='btn ghost' id='btnExportNilai'>Ekspor CSV Nilai Ini</button>"
-    +"<span class='small muted'>Nilai tunggal yang tersimpan menjadi Nilai Akhir di Nilai Tersimpan, Deskripsi, dan Cetak Nilai. Mengosongkan Nilai lalu menyimpan akan menghapus nilai tunggal dan kembali memakai hitung komponen (bila ada).</span></div>";
+    +"<span class='small muted'>Nilai tunggal yang tersimpan menjadi Nilai Akhir di Nilai Tersimpan, Deskripsi, dan Cetak Nilai. Mengosongkan Nilai lalu menyimpan akan menghapus nilai tunggal dan kembali memakai hitung komponen (bila ada). Centang TP tersimpan bersama nilai dan dipakai untuk deskripsi rapor.</span></div>";
   /* --- Input komponen (opsional, sekunder) --- */
   var bobotTxt=KOMPONEN.map(function(k){ return k.label+" "+(S.settings.bobot[k.key]||0)+"%"; }).join(" · ");
   h+="<details class='card komponen'><summary>Input Komponen Nilai (opsional)</summary>"
@@ -2353,33 +2350,19 @@ BINDS.input=function(){
   if(!document.getElementById("inRombel")) return;
   document.getElementById("inRombel").onchange=function(){ st.rombel=this.value; render(); };
   document.getElementById("inMapel").onchange=function(){ st.mapel=this.value; render(); };
-  var bk=document.getElementById("btnKetercapaian");
-  if(bk) bk.onclick=function(){ if(guardEdit()) bukaKetercapaian(); };
-  var ba=document.getElementById("btnAutoDesk");
-  if(ba) ba.onclick=function(){
-    if(!guardEdit()) return;
-    function isiSemua(timpa){
-      var terisi=0, dilewati=0, bisa=0;
-      document.querySelectorAll("#tblNilaiAkhir tr[data-siswa]").forEach(function(row){
-        var sid=row.getAttribute("data-siswa"); var n=getNilai(sid,st.mapel);
-        var na=nilaiAkhir(n); if(na===null){ dilewati++; return; }
-        bisa++;
-        var legacy=n&&n.deskripsi?String(n.deskripsi).trim():"";
-        var tEl=row.querySelector("[data-desk-tinggi]"), rEl=row.querySelector("[data-desk-rendah]");
-        if(!timpa && legacy && !tEl.value.trim() && !rEl.value.trim()){ dilewati++; return; }
-        var au=buatDeskripsiDua(sid,st.mapel);
-        if(timpa || !tEl.value.trim()){ if(au.tinggi){ tEl.value=au.tinggi; terisi++; } }
-        if(timpa || !rEl.value.trim()){ if(au.rendah){ rEl.value=au.rendah; terisi++; } }
-      });
-      if(terisi>0) toast(terisi+" kolom deskripsi diisi otomatis dari TP."+(dilewati?" "+dilewati+" baris dilewati (belum dinilai / memakai deskripsi lama).":"")+" Periksa lalu tekan Simpan Nilai Akhir.");
-      return {terisi:terisi, bisa:bisa};
-    }
-    var hasil=isiSemua(false);
-    if(hasil.terisi===0 && hasil.bisa>0) confirmDialog("Timpa Deskripsi?","Semua kolom deskripsi sudah terisi (atau masih memakai deskripsi lama dari menu Deskripsi). Timpa semuanya dengan hasil otomatis dari TP? Deskripsi lama tetap tersimpan, tetapi rapor akan memakai deskripsi baru ini setelah disimpan.",function(){ isiSemua(true); });
-    else if(hasil.terisi===0) toast("Belum ada nilai akhir pada rombel/mapel ini — deskripsi belum dapat dibuat otomatis.","err");
-  };
   document.querySelectorAll("input[data-nilai-tunggal]").forEach(function(inp){
     inp.addEventListener("input",function(){ var v=num(this.value); this.classList.toggle("inv", this.value!==""&&(v===null||v<0||v>100)); });
+  });
+  /* Satu TP tidak bisa dicentang di kedua kolom: mencentang satu sisi
+     mengosongkan dan mengunci sisi lainnya (seperti e-Rapor). */
+  document.querySelectorAll("#tblNilaiAkhir input[data-tp]").forEach(function(cb){
+    cb.addEventListener("change",function(){
+      var row=this.closest("tr"); if(!row) return;
+      var tp=this.getAttribute("data-tp");
+      var lawan=this.getAttribute("data-tp-val")==="Tercapai"?"Belum":"Tercapai";
+      var other=row.querySelector("input[data-tp='"+tp+"'][data-tp-val='"+lawan+"']");
+      if(other){ other.checked=false; other.disabled=this.checked; }
+    });
   });
   document.querySelectorAll(".nrow input[data-komp]").forEach(function(inp){
     inp.addEventListener("input",function(){ var v=num(this.value); this.classList.toggle("inv", this.value!==""&&(v===null||v<0||v>100)); });
@@ -2394,8 +2377,10 @@ BINDS.input=function(){
       var nilEl=row.querySelector("[data-nilai-tunggal]");
       var nilRaw=nilEl.value.trim(); var nilVal=null, nilBad=false;
       if(nilRaw!==""){ nilVal=num(nilRaw); if(nilVal===null||nilVal<0||nilVal>100){ salah.push(s.nama+" — Nilai"); nilBad=true; nilVal=null; } }
-      var dt=row.querySelector("[data-desk-tinggi]").value.trim();
-      var dr=row.querySelector("[data-desk-rendah]").value.trim();
+      var ketObj={}, adaKet=false;
+      row.querySelectorAll("input[data-tp]").forEach(function(cb){ if(cb.checked){ ketObj[cb.getAttribute("data-tp")]=cb.getAttribute("data-tp-val"); adaKet=true; } });
+      var kkey=ketKey(sid,st.mapel);
+      if(adaKet) S.ketercapaian[kkey]=ketObj; else delete S.ketercapaian[kkey];
       var komp={}; var adaKomp=false;
       var krow=document.querySelector(".nrow[data-siswa-komp='"+sid+"']");
       if(krow) krow.querySelectorAll("input[data-komp]").forEach(function(inp){ var v=inp.value.trim(); var kk=inp.getAttribute("data-komp");
@@ -2403,9 +2388,9 @@ BINDS.input=function(){
         else { var nv=num(v); if(nv===null||nv<0||nv>100){ salah.push(s.nama+" — "+kk); komp[kk]=(rec&&rec[kk]!=null&&rec[kk]!=="")?rec[kk]:""; }
           else { komp[kk]=nv; adaKomp=true; } } });
       var nilSimpan=nilBad ? (rec&&rec.nilaiTunggal!=null?rec.nilaiTunggal:"") : (nilVal===null?"":nilVal);
-      var adaIsi=(nilVal!==null)||dt!==""||dr!==""||adaKomp;
-      if(rec){ rec.nilaiTunggal=nilSimpan; rec.deskTinggi=dt; rec.deskRendah=dr; KOMPONEN.forEach(function(k){ rec[k.key]=komp[k.key]; }); }
-      else if(adaIsi){ var nr={id:uid(), key:nilaiKey(sid,st.mapel), siswaId:sid, mapelId:st.mapel, deskripsi:"", nilaiTunggal:nilSimpan, deskTinggi:dt, deskRendah:dr};
+      var adaIsi=(nilVal!==null)||adaKomp;
+      if(rec){ rec.nilaiTunggal=nilSimpan; KOMPONEN.forEach(function(k){ rec[k.key]=komp[k.key]; }); }
+      else if(adaIsi){ var nr={id:uid(), key:nilaiKey(sid,st.mapel), siswaId:sid, mapelId:st.mapel, deskripsi:"", nilaiTunggal:nilSimpan, deskTinggi:"", deskRendah:""};
         KOMPONEN.forEach(function(k){ nr[k.key]=komp[k.key]; }); S.nilai.push(nr); }
     });
     save();
@@ -2435,7 +2420,9 @@ BINDS.input=function(){
       row.push(n&&num(n.nilaiTunggal)!==null?n.nilaiTunggal:"");
       row.push(n&&nilaiAkhir(n)!==null?fmtN(nilaiAkhir(n)):"");
       KOMPONEN.forEach(function(k){ row.push(n&&n[k.key]!=null?n[k.key]:""); });
-      row.push(n&&n.deskTinggi?n.deskTinggi:""); row.push(n&&n.deskRendah?n.deskRendah:"");
+      var eT=n&&n.deskTinggi?n.deskTinggi:"", eR=n&&n.deskRendah?n.deskRendah:"";
+      if(!eT||!eR){ var auE=buatDeskripsiDua(s.id,st.mapel); if(!eT) eT=auE.tinggi; if(!eR) eR=auE.rendah; }
+      row.push(eT); row.push(eR);
       rows.push(row); });
     downloadFile("nilai-"+(r?r.nama:"")+"-"+(m?m.nama.replace(/\s+/g,"-"):"")+"-"+ctx().semester+".csv","﻿"+toCSV(rows),"text/csv;charset=utf-8");
     toast("CSV nilai diunduh.");
@@ -2450,42 +2437,6 @@ BINDS.input=function(){
   }
 };
 
-/* ---------- Modal Ketercapaian TP ---------- */
-function bukaKetercapaian(){
-  var st=viewState.input;
-  var m=mapelById(st.mapel), r=rombelById(st.rombel);
-  var tps=tpUntukRombel(st.rombel, st.mapel);
-  var sis=siswaSorted(S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===ctx().tahun;}));
-  var h="<h3>Ketercapaian TP — "+esc(namaMapelTampil(m))+" ("+esc(r?r.nama:"")+")</h3>"
-    +"<p class='small muted'>Tandai tiap Tujuan Pembelajaran per siswa. Kosong = belum dinilai (tidak dikarang). Deskripsi otomatis memakai TP yang ditandai <b>Tercapai</b> untuk Capaian Tertinggi dan <b>Belum</b> untuk Capaian Terendah; kolom deskripsi yang masih kosong akan terisi otomatis setelah disimpan.</p>";
-  if(!tps.length){ h+="<p class='small'>Belum ada TP aktif untuk mapel ini pada Kelas "+(r?r.kelas:"")+" semester "+esc(ctx().semester)+". Tambahkan TP di menu <b>Tujuan Pembelajaran</b>.</p>"; }
-  else {
-    h+="<div class='tblwrap' style='max-height:56vh;overflow:auto'><table class='tbl ketmat'><tr><th>Nama Siswa</th>"
-      +tps.map(function(t){ return "<th class='tpcol' title='"+esc(t.tp)+"'>"+esc(t.tp.length>80?t.tp.slice(0,80)+"…":t.tp)+"</th>"; }).join("")+"</tr>";
-    sis.forEach(function(s){
-      var ket=getKet(s.id,st.mapel);
-      h+="<tr data-siswa='"+s.id+"'><td><b>"+esc(s.nama)+"</b></td>"
-        +tps.map(function(t){ var v=ket[t.id]||"";
-          return "<td><select data-tp='"+t.id+"'><option value=''>—</option><option value='Tercapai'"+(v==="Tercapai"?" selected":"")+">Tercapai</option><option value='Belum'"+(v==="Belum"?" selected":"")+">Belum</option></select></td>"; }).join("")+"</tr>";
-    });
-    h+="</table></div>";
-  }
-  h+="<div class='modal-actions'><button class='btn ghost' data-close='1'>Batal</button><button class='btn' id='btnSaveKet'>Simpan Ketercapaian</button></div>";
-  openModal(h);
-  document.getElementById("modalBox").classList.add("wide");
-  var bsk=document.getElementById("btnSaveKet");
-  if(bsk) bsk.onclick=function(){
-    if(!guardEdit()) return;
-    document.querySelectorAll("#modalBox tr[data-siswa]").forEach(function(row){
-      var sid=row.getAttribute("data-siswa"); var key=ketKey(sid,st.mapel);
-      var obj={}; var ada=false;
-      row.querySelectorAll("select[data-tp]").forEach(function(sel){ if(sel.value){ obj[sel.getAttribute("data-tp")]=sel.value; ada=true; } });
-      if(ada) S.ketercapaian[key]=obj; else delete S.ketercapaian[key];
-    });
-    save(); closeModal(); render();
-    toast("Ketercapaian TP tersimpan. Deskripsi kosong terisi otomatis dari TP yang ditandai.");
-  };
-}
 /* =====================================================================
    PENGOLAHAN NILAI AKHIR
    ===================================================================== */
