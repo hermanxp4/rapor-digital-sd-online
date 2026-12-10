@@ -1508,7 +1508,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.18";
+var APP_VERSION="2.0.19";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2131,9 +2131,22 @@ function tabelPenggunaHTML(){
   rows.forEach(function(u,i){ h+=barisPenggunaHTML(u,i); });
   return h+"</table></div><p class='small muted'>Menampilkan "+rows.length+" dari "+DATA_PENGGUNA.list.length+" pengguna.</p>";
 }
+function kawatTabPengguna(){
+  /* Tombol tab digambar ulang tiap kali tabel digambar (hitungannya
+     mengikuti daftar pengguna yang sudah dimuat), jadi pengait
+     kliknya dipasang ulang di sini. */
+  document.querySelectorAll("[data-tabpengguna]").forEach(function(b){ b.onclick=function(){ DATA_PENGGUNA.tab=b.getAttribute("data-tabpengguna"); gambarTabelPengguna(); }; });
+}
 function gambarTabelPengguna(){
   var w=document.getElementById("tblPenggunaWrap"); if(!w) return;
   w.innerHTML=tabelPenggunaHTML();
+  /* Toolbar tab digambar ulang di sini: hitungannya mengikuti daftar
+     pengguna yang sudah dimuat. Sebelum perbaikan ini, toolbar hanya
+     digambar sekali saat VIEWS.pengguna berjalan (daftar masih kosong)
+     sehingga hitungannya macet di (0) — tabelnya benar karena digambar
+     ulang di sini, tabnya tidak. */
+  var tw=document.getElementById("tabsPenggunaWrap"); if(tw) tw.innerHTML=tabPenggunaHTML();
+  kawatTabPengguna();
   var info=document.getElementById("infoPengguna");
   if(info) info.textContent=DATA_PENGGUNA.mode==="online"?"Data dari server.":"Data lokal perangkat ini — Login Terakhir dan IP belum tercatat.";
   document.querySelectorAll("[data-tabpengguna]").forEach(function(b){ b.classList.toggle("ghost", b.getAttribute("data-tabpengguna")!==DATA_PENGGUNA.tab); });
@@ -2205,7 +2218,7 @@ VIEWS.pengguna=function(){
     +"<button class='btn ghost' id='btnCetakPengguna'>Cetak</button></div>";
   h+="<div class='toolbar'><input id='cariPengguna' placeholder='Cari username atau nama pengguna…' value='"+esc(DATA_PENGGUNA.cari)+"' style='flex:1;min-width:200px'/>"
     +"<span class='small muted' id='infoPengguna'>"+(DATA_PENGGUNA.mode==="online"?"Data dari server.":"Data lokal perangkat ini — Login Terakhir dan IP belum tercatat.")+"</span></div>";
-  h+="<div class='toolbar' style='gap:.4rem'>"+tabPenggunaHTML()+"</div>";
+  h+="<div class='toolbar' id='tabsPenggunaWrap' style='gap:.4rem'>"+tabPenggunaHTML()+"</div>";
   h+="<div id='tblPenggunaWrap'>"+tabelPenggunaHTML()+"</div>";
   h+="<p class='small muted'>Status Online = aktif dalam 5 menit terakhir. IP = IP aktivitas terakhir yang tercatat di server. Login Terakhir = sesi masuk terakhir di server. Pengguna tanpa akun login (mis. guru baru yang belum disinkronkan) muncul setelah tombol Generate Semua Pengguna.</p>";
   return h;
@@ -2218,7 +2231,7 @@ BINDS.pengguna=function(){
   document.getElementById("btnCsvPengguna").onclick=function(){ unduhCsvPengguna(); };
   document.getElementById("btnCetakPengguna").onclick=function(){ cetakPengguna(); };
   document.getElementById("cariPengguna").addEventListener("input",function(){ DATA_PENGGUNA.cari=this.value; gambarTabelPengguna(); });
-  document.querySelectorAll("[data-tabpengguna]").forEach(function(b){ b.onclick=function(){ DATA_PENGGUNA.tab=b.getAttribute("data-tabpengguna"); gambarTabelPengguna(); }; });
+  kawatTabPengguna();
 };
 
 VIEWS.rombel=function(){
