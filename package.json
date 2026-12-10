@@ -1,6 +1,6 @@
 {
   "name": "rapor-digital-sd-online",
-  "version": "2.0.20",
+  "version": "2.0.21",
   "private": true,
   "scripts": {"start":"node server.js"},
   "dependencies": {"mysql2":"3.11.5"}

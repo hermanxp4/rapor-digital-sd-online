@@ -325,6 +325,14 @@
       #modalRoot .box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,94vw);max-height:90vh;overflow-y:auto;background:var(--surface);border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.35);padding:1.3rem 1.4rem}
       #modalRoot .box h3{font-size:1.12rem;margin-bottom:.8rem}
       .modal-actions{display:flex;gap:.55rem;justify-content:flex-end;margin-top:1.1rem;flex-wrap:wrap}
+/* Dialog sukses login (v2.0.21): kartu putih tengah, centang hijau, tombol OK biru muda. */
+.login-ok{text-align:center;padding:.3rem .2rem .1rem}
+.login-ok-cek{width:84px;height:84px;margin:.1rem auto .9rem;border:3px solid #C8E6C9;border-radius:50%;color:#4CAF50;font-size:46px;line-height:78px;font-weight:700}
+.login-ok h3{font-size:1.5rem;margin:.1rem 0 .55rem}
+.login-ok p{color:var(--ink2);margin:.2rem 0 1.15rem;line-height:1.55}
+.login-ok .modal-actions{justify-content:center;margin-top:0}
+.btn.btn-login-ok{background:#7CC4DC;border-color:#7CC4DC;color:#fff;padding:.55rem 2.8rem;font-size:1rem}
+.btn.btn-login-ok:hover{background:#63B4D0;border-color:#63B4D0}
       #toastRoot{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);z-index:120;display:flex;flex-direction:column;gap:.5rem;align-items:center;width:min(480px,94vw)}
       .toast{background:var(--navy);color:#fff;padding:.7rem 1.1rem;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.3);font-size:.92rem;text-align:center;width:100%}
       .toast.err{background:var(--bad)}
@@ -1276,6 +1284,25 @@ function sembunyikanLogin(){
   var ls=document.getElementById("loginScreen"); if(ls) ls.classList.remove("open");
   document.body.classList.remove("lgopen");
 }
+/* Dialog "Sukses" setelah login berhasil (v2.0.21): tampil dulu di atas
+   layar login, lalu masuk ke dashboard otomatis setelah ~4 detik, atau
+   segera bila tombol OK ditekan. Bila sandi salah, fungsi ini TIDAK
+   dipanggil — lakukanLogin menampilkan pesan galat biasa. Transisi ke
+   dashboard (sembunyikanLogin/syncCtx/buildMenu/render) terjadi saat
+   masuk, bukan sebelum dialog; sesi sudah tersimpan sebelum dialog
+   tampil, jadi menutup tab selama dialog tampil tidak membatalkan login. */
+function tampilDialogLoginSukses(){
+  openModal("<div class='login-ok'>"
+    +"<div class='login-ok-cek' aria-hidden='true'>&#10003;</div>"
+    +"<h3>Sukses</h3>"
+    +"<p>Login Sukses, halaman ini akan dialihkan dalam waktu kurang lebih 3-5 detik.</p>"
+    +"<div class='modal-actions'><button type='button' class='btn btn-login-ok' id='btnLoginOk'>OK</button></div>"
+    +"</div>");
+  var sudah=false, t=null;
+  var masuk=function(){ if(sudah) return; sudah=true; if(t) clearTimeout(t); closeModal(); sembunyikanLogin(); syncCtx(); buildMenu(); render(); };
+  t=setTimeout(masuk,4000);
+  document.getElementById("btnLoginOk").onclick=masuk;
+}
 async function lakukanLogin(){
   var err=document.getElementById("lgErr");
   function gagal(pesan){ err.textContent=pesan; err.hidden=false; }
@@ -1283,7 +1310,7 @@ async function lakukanLogin(){
   if(ONLINE.server&&ONLINE.configured){
     var sr=await onlineLogin(username,pw);if(!sr.ok){gagal(sr.data&&sr.data.error||"Username atau password salah.");return;}
     /* Mode online: periode mengikuti server — pilihan semester di layar masuk diabaikan. */
-    err.hidden=true;sembunyikanLogin();syncCtx();buildMenu();render();toast("Selamat datang — sesi online aktif sebagai "+labelPeran(S.role)+".");return;
+    err.hidden=true;tampilDialogLoginSukses();return;
   }
   if(!S.guru||!S.guru.length){
     /* Jangan mengunci pengguna: bila data guru sama sekali tidak
@@ -1311,8 +1338,7 @@ async function lakukanLogin(){
   S.session={guruId:g.id, masukPada:new Date().toISOString()};
   S.role=peranEfektif(g);
   save();
-  sembunyikanLogin(); syncCtx(); buildMenu(); render();
-  toast("Selamat datang, "+g.nama+" — masuk sebagai "+labelPeran(S.role)+".");
+  tampilDialogLoginSukses();
 }
 async function lakukanKeluar(){
   if(ONLINE.authenticated){try{await onlineJson('/api/auth/logout',{method:'POST'});}catch(e){}ONLINE.authenticated=false;}
@@ -1515,7 +1541,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.20";
+var APP_VERSION="2.0.21";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
