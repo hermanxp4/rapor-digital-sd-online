@@ -272,6 +272,43 @@
         .cattbl td.cnm{font-weight:700;font-size:1rem}
         .cattbl td.cid{color:var(--ink3);font-size:.82rem;padding-top:0}
       }
+      /* ---------- Input Nilai Kokurikuler (format e-Rapor) ---------- */
+      .koku-title{font-weight:800;color:var(--navy);font-size:1.02rem;letter-spacing:.03em;padding-bottom:.65rem;border-bottom:1px solid var(--line);margin-bottom:.35rem}
+      .koku-row{display:grid;grid-template-columns:200px 1fr;gap:.35rem 1rem;align-items:center;padding:.6rem 0;border-bottom:1px solid var(--line)}
+      .koku-row:last-child{border-bottom:0;padding-bottom:.15rem}
+      .koku-row .klbl{font-weight:700}
+      @media (max-width:640px){ .koku-row{grid-template-columns:1fr} }
+      .koku-tools{display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap;margin-bottom:1rem}
+      .koku-tools .field{margin:0;flex:1 1 220px}
+      .btn.alurbtn{background:#417686;border-color:#417686;color:#fff;margin-left:auto}
+      .btn.alurbtn:hover{background:#335e6b;border-color:#335e6b}
+      .btn.alurbtn svg{flex:0 0 auto}
+      table.tbl.koku th{background:var(--navy2);border-bottom-color:var(--navy2)}
+      table.tbl.koku th.subname{border-top:1px solid rgba(255,255,255,.35);text-align:center;font-size:.95rem}
+      table.tbl.koku tr.applyrow td{background:#bf8a8a;color:#fff;vertical-align:middle}
+      table.tbl.koku tr.applyrow:hover td{background:#bf8a8a}
+      table.tbl.koku tr.applyrow .applylbl{text-align:right;font-weight:700;font-size:.86rem}
+      table.tbl.koku td .nisline{font-size:.82rem;color:var(--ink2)}
+      table.tbl.koku td select{width:100%}
+      @media (max-width:640px){
+        table.tbl.koku th,table.tbl.koku td{padding:.45rem .4rem}
+        table.tbl.koku tr.applyrow .applylbl{font-size:.78rem}
+      }
+      /* Jendela Alur Perkembangan Profil Lulusan */
+      .alur-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--line);padding-bottom:.7rem;margin-bottom:.9rem}
+      .alur-head h3{margin:0}
+      .alur-x{background:transparent;border:0;font-size:1.45rem;line-height:1;color:var(--ink2);cursor:pointer;padding:.05rem .3rem;min-height:2rem}
+      .alur-x:hover{color:var(--ink)}
+      .alur-dim{font-size:1.15rem;font-weight:700;color:var(--navy);margin-bottom:.7rem}
+      table.tbl.alur th{background:var(--navy2);color:#fff;text-transform:none;letter-spacing:0;font-size:.9rem;border-bottom-color:var(--navy2)}
+      table.tbl.alur tbody tr:nth-child(odd) td{background:#fdf1f0}
+      @media (max-width:640px){
+        .alur,.alur tbody,.alur tr,.alur td{display:block;width:auto}
+        .alur thead{display:none}
+        .alur tr{border-bottom:2px solid var(--line2);padding:.5rem 0}
+        .alur td{border-bottom:0;padding:.22rem .55rem}
+        .alur td::before{content:attr(data-lbl);display:block;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2);margin-bottom:.1rem}
+      }
       /* Panggung render PDF rapor: di luar layar, ukuran persis lebar A4 */
       .pdfstage{position:absolute;left:-9999px;top:0;width:186mm;background:#fff;z-index:-1}
       .pdfstage .sheet{background:#fff}
@@ -1416,7 +1453,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.14";
+var APP_VERSION="2.0.15";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2730,41 +2767,130 @@ BINDS.deskripsi=function(){
 
 /* =====================================================================
    KOKURIKULER — PROJEK PENGUATAN PROFIL PELAJAR PANCASILA (P5)
+   Layar Input Nilai Kokurikuler memakai format e-Rapor: kartu pilihan
+   Kelompok / Kegiatan / Dimensi Profil Lulusan, tabel capaian per
+   subdimensi dengan penerapan nilai ke semua siswa, dan jendela Alur
+   Perkembangan. Nilai format baru tersimpan pada bidang "koku" di
+   catatan P5 yang sama (koku[kegiatan][dimensi][subdimensi]); bidang
+   lama (dim/projek/catatan) dan teks rapor tidak berubah.
    ===================================================================== */
 var DIMENSI_P5=["Beriman, Bertakwa kepada Tuhan YME, dan Berakhlak Mulia","Berkebinekaan Global","Gotong Royong","Mandiri","Bernalar Kritis","Kreatif"];
 var PREDIKAT_P5=["Mulai Berkembang","Sedang Berkembang","Berkembang Sesuai Harapan","Sangat Berkembang"];
-function getP5(siswaId){ var c=ctx(); var k=siswaId+"|"+c.tahun+"|"+c.semester; if(!S.p5[k]) S.p5[k]={dim:{},projek:"",catatan:""}; return S.p5[k]; }
+var DIMENSI_PL=["Keimanan dan Ketakwaan terhadap Tuhan Yang Maha Esa","Kewargaan","Penalaran Kritis","Kreativitas","Kolaborasi","Kemandirian","Kesehatan","Komunikasi"];
+var TINGKAT_KOKU=["Berkembang","Cakap","Mahir"];
+/* Alur perkembangan per dimensi Profil Lulusan. Hanya dimensi Kesehatan
+   yang teks resminya tersedia bagi aplikasi ini (dari tampilan e-Rapor
+   yang dipakai sekolah); dimensi lain ditampilkan "Belum tersedia" —
+   teks deskripsi tidak dikarang. */
+var ALUR_PL={
+  "Kesehatan":[
+    {nama:"Hidup bersih dan sehat",
+     berkembang:"Berperilaku hidup bersih dan sehat dengan memperhatikan dan menjaga kebersihan diri namun masih perlu bimbingan",
+     cakap:"Berperilaku hidup bersih dan sehat dengan memperhatikan dan menjaga kebersihan diri dengan bimbingan minimal",
+     mahir:"Mengajak orang lain untuk bersama-sama berperilaku hidup bersih dan sehat dengan memperhatikan dan menjaga kebersihan diri secara otonom dan teratur"},
+    {nama:"Kebugaran, kesehatan fisik, dan kesehatan mental",
+     berkembang:"Berperilaku sehat fisik dan mental, menjaga kebugaran dengan berolahraga secara teratur, menerapkan pola makan sehat dan bergizi seimbang, serta mengendalikan emosi dengan bimbingan penuh",
+     cakap:"Berperilaku sehat fisik dan mental, menjaga kebugaran dengan berolahraga secara teratur, menerapkan pola makan sehat dan bergizi seimbang, serta mengendalikan emosi dengan bimbingan",
+     mahir:"Mengajak teman sebaya agar berperilaku sehat secara fisik dan mental, menjaga kebugaran dengan berolahraga secara teratur, menerapkan pola makan sehat dan bergizi seimbang, serta mengendalikan emosi dengan bimbingan minimal"},
+    {nama:"Kesehatan Lingkungan",
+     berkembang:"Berperan aktif meningkatkan kesehatan lingkungan rumah dan sekolah dengan bimbingan penuh",
+     cakap:"Berperan aktif meningkatkan kesehatan lingkungan rumah dan sekolah",
+     mahir:"Mengajak teman sebaya untuk meningkatkan kesehatan lingkungan rumah dan sekolah"}
+  ]
+};
+function getP5(siswaId){ var c=ctx(); var k=siswaId+"|"+c.tahun+"|"+c.semester; if(!S.p5[k]) S.p5[k]={dim:{},projek:"",catatan:"",koku:{}}; return S.p5[k]; }
 function getP5ro(siswaId){ var c=ctx(); return S.p5[siswaId+"|"+c.tahun+"|"+c.semester]||null; }
+function daftarKegiatanKoku(){
+  var c=ctx(), suf="|"+c.tahun+"|"+c.semester, set={}, out=[];
+  Object.keys(S.p5).forEach(function(k){
+    if(k.slice(-suf.length)!==suf) return;
+    var p=S.p5[k]; var nm=(p&&p.projek)? String(p.projek).trim() : "";
+    if(nm && !set[nm]){ set[nm]=1; out.push(nm); }
+  });
+  return out.sort(function(a,b){ return a.localeCompare(b,"id"); });
+}function nilaiKokuOf(ro,keg,dim,sub){
+  if(!ro||!ro.koku||!keg||!dim) return "";
+  var perDim=ro.koku[keg]; if(!perDim) return "";
+  var perSub=perDim[dim]; if(!perSub) return "";
+  return perSub[sub]||"";
+}
 VIEWS.p5=function(){
-  var st=viewState.p5||(viewState.p5={rombel:""});
-  var h=pageHead("Kokurikuler — Projek Penguatan Profil Pelajar Pancasila (P5)","Penilaian P5 dilaporkan terpisah dari nilai mata pelajaran. Nilai setiap dimensi Profil Pelajar Pancasila dengan predikat perkembangan.");
+  var st=viewState.p5||(viewState.p5={rombel:"",kegiatan:"",dimensi:"",subdimensi:""});
+  var h=pageHead("Input Nilai Kokurikuler","Penilaian kokurikuler Profil Lulusan dilaporkan terpisah dari nilai mata pelajaran. Pilih kelompok, kegiatan, dan dimensi, lalu isi capaian setiap peserta didik pada subdimensi yang aktif.");
   if(!S.rombel.length) return h+emptyBox("Belum ada rombel","Buat rombongan belajar terlebih dahulu.");
-  if(!st.rombel) st.rombel=S.rombel[0].id;
-  h+="<div class='toolbar'><div class='field'><label class='flabel'>Rombongan Belajar</label><select id='p5Rombel'>"+S.rombel.map(function(r){return "<option value='"+r.id+"'"+(st.rombel===r.id?" selected":"")+">"+esc(r.nama)+" — Kelas "+r.kelas+"</option>";}).join("")+"</select></div></div>";
+  var rPilih=validRombelPilihan(st);
+  if(!rPilih.length) return h+catatanBukanWaliHTML();
+  if(st.dimensi && DIMENSI_PL.indexOf(st.dimensi)<0) st.dimensi="";
+  var subs=st.dimensi? (ALUR_PL[st.dimensi]||[]) : [];
+  if(subs.length && !subs.some(function(x){ return x.nama===st.subdimensi; })) st.subdimensi=subs[0].nama;
+  if(!subs.length) st.subdimensi="";
+  var kegList=daftarKegiatanKoku();
+  if(st.kegiatan && kegList.indexOf(st.kegiatan)<0) kegList.push(st.kegiatan);
+  function optKelas(x){ var nm=/^kelas/i.test(x.nama)? x.nama : "Kelas "+x.nama; return "<option value='"+x.id+"'"+(st.rombel===x.id?" selected":"")+">"+esc(nm)+"</option>"; }
+  h+="<div class='card'><div class='koku-title'>INPUT NILAI KOKURIKULER</div>"
+    +"<div class='koku-row'><label class='klbl' for='p5Rombel'>Pilih Kelompok</label><select id='p5Rombel'><option value=''>Pilih Kelompok</option>"+rPilih.map(optKelas).join("")+"</select></div>"
+    +"<div class='koku-row'><label class='klbl' for='p5Keg'>Pilih Kegiatan Kokurikuler</label><select id='p5Keg'><option value=''>Pilih Kegiatan Kokurikuler</option>"
+    +kegList.map(function(k){ return "<option value='"+esc(k)+"'"+(st.kegiatan===k?" selected":"")+">"+esc(k)+"</option>"; }).join("")
+    +"<option value='__baru__'>＋ Tambah kegiatan baru…</option></select></div>"
+    +"<div class='koku-row'><label class='klbl' for='p5Dim'>Pilih Dimensi Profil Lulusan</label><select id='p5Dim'><option value=''>Pilih Dimensi Profil Lulusan</option>"
+    +DIMENSI_PL.map(function(d){ return "<option value='"+esc(d)+"'"+(st.dimensi===d?" selected":"")+">"+esc(d)+"</option>"; }).join("")+"</select></div></div>";
   var sis=siswaSorted(S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===ctx().tahun;}));
   if(!sis.length) return h+emptyBox("Belum ada siswa di rombel ini","Tambahkan siswa lewat menu Data Peserta Didik.");
-  sis.forEach(function(s){ var p=getP5ro(s.id)||{dim:{},projek:"",catatan:""};
-    h+="<div class='card'><h3 style='margin-bottom:.4rem'>"+esc(s.nama)+"</h3>"
-      +"<div class='grid c2'>"
-      +DIMENSI_P5.map(function(d,i){ return "<div class='field' style='margin-bottom:.5rem'><label class='flabel'>"+esc(d)+"</label><select data-dim='"+i+"' data-siswa='"+s.id+"'><option value=''>— belum dinilai —</option>"+PREDIKAT_P5.map(function(pr){ return "<option"+(p.dim[i]===pr?" selected":"")+">"+pr+"</option>"; }).join("")+"</select></div>"; }).join("")
-      +"</div>"
-      +"<div class='grid c2'><div class='field'><label class='flabel'>Nama Projek P5 Semester Ini</label><input data-projek='"+s.id+"' value='"+esc(p.projek||"")+"' placeholder='mis. Gaya Hidup Berkelanjutan'/></div>"
-      +"<div class='field'><label class='flabel'>Catatan Proses</label><input data-catp5='"+s.id+"' value='"+esc(p.catatan||"")+"' placeholder='Catatan singkat perkembangan peserta didik'/></div></div></div>"; });
-  h+="<div class='toolbar'><button class='btn' id='btnSaveP5'>Simpan Penilaian P5</button></div>";
+  var subAktif=subs.length? st.subdimensi : "";
+  h+="<div class='card'><div class='koku-tools'>"
+    +(subs.length? "<div class='field'><label class='flabel' for='p5Sub'>Subdimensi</label><select id='p5Sub'>"+subs.map(function(x){ return "<option value='"+esc(x.nama)+"'"+(st.subdimensi===x.nama?" selected":"")+">"+esc(x.nama)+"</option>"; }).join("")+"</select></div>" : "<div class='field'></div>")
+    +"<button class='btn alurbtn' id='btnAlur' type='button'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><circle cx='12' cy='12' r='9'/><path d='M12 11v5'/><path d='M12 8h.01'/></svg> Alur Perkembangan</button></div>";
+  if(!st.kegiatan || !st.dimensi){
+    return h+"<div class='note' style='margin:0'>Pilih <b>Kegiatan Kokurikuler</b> dan <b>Dimensi Profil Lulusan</b> di atas untuk menampilkan tabel capaian peserta didik.</div></div>";
+  }
+  h+="<div class='tblwrap'><table class='tbl erapor koku' id='tblKoku'><thead>"
+    +"<tr><th rowspan='2' style='width:46px'>No</th><th rowspan='2'>Nama Siswa</th><th class='grp'>Capaian Subdimensi Profil Lulusan</th></tr>"
+    +"<tr><th class='grp subname'>"+esc(subAktif||"Belum tersedia")+"</th></tr></thead><tbody>"
+    +"<tr class='applyrow'><td>#</td><td class='applylbl'>Terapkan nilai ke semua siswa &gt;&gt;</td><td><select id='p5NilaiSemua'><option value=''>Pilih Nilai Untuk Semua</option>"
+    +TINGKAT_KOKU.map(function(t){ return "<option value='"+t+"'>"+t+"</option>"; }).join("")+"</select></td></tr>";
+  sis.forEach(function(s,i){ var val=nilaiKokuOf(getP5ro(s.id),st.kegiatan,st.dimensi,subAktif);
+    h+="<tr data-siswa='"+s.id+"'><td>"+(i+1)+"</td>"
+      +"<td><b>"+esc(s.nama)+"</b><div class='nisline'>NISN :"+esc(s.nisn||"-")+"</div><div class='nisline'>NIS : "+esc(s.nis||"-")+"</div></td>"
+      +"<td><select class='p5cap' data-siswa='"+s.id+"'><option value=''>Pilih Capaian</option>"
+      +TINGKAT_KOKU.map(function(t){ return "<option value='"+t+"'"+(val===t?" selected":"")+">"+t+"</option>"; }).join("")+"</select></td></tr>"; });
+  h+="</tbody></table></div>"
+    +"<div class='toolbar' style='margin-top:1rem;margin-bottom:0'><button class='btn' id='btnSaveP5'>Simpan Nilai Kokurikuler</button>"
+    +"<span class='small muted'>Pilihan \"Terapkan nilai ke semua siswa\" hanya mengisi tabel di layar — nilai tersimpan saat tombol Simpan ditekan.</span></div></div>";
   return h;
 };
 BINDS.p5=function(){
-  if(!document.getElementById("p5Rombel")) return;
-  document.getElementById("p5Rombel").onchange=function(){ viewState.p5.rombel=this.value; render(); };
+  var st=viewState.p5; if(!st) return;
+  var elR=document.getElementById("p5Rombel"); if(!elR) return;
+  elR.onchange=function(){ st.rombel=this.value; render(); };
+  var elK=document.getElementById("p5Keg");
+  if(elK) elK.onchange=function(){
+    if(this.value==="__baru__"){ if(!guardEdit()){ render(); return; } kegiatanBaruModal(); return; }
+    st.kegiatan=this.value; render();
+  };
+  var elD=document.getElementById("p5Dim");
+  if(elD) elD.onchange=function(){ st.dimensi=this.value; var subs=ALUR_PL[st.dimensi]||[]; st.subdimensi=subs.length? subs[0].nama : ""; render(); };
+  var elS=document.getElementById("p5Sub");
+  if(elS) elS.onchange=function(){ st.subdimensi=this.value; render(); };
+  var bA=document.getElementById("btnAlur");
+  if(bA) bA.onclick=function(){ tampilAlurPerkembangan(); };
+  var elAll=document.getElementById("p5NilaiSemua");
+  if(elAll) elAll.onchange=function(){ var v=this.value; if(!v) return;
+    document.querySelectorAll("select.p5cap").forEach(function(sel){ sel.value=v; }); };
   var bsp=document.getElementById("btnSaveP5"); if(!bsp) return;
   bsp.onclick=function(){
     if(!guardEdit()) return;
-    document.querySelectorAll("select[data-dim]").forEach(function(sel){ var p=getP5(sel.getAttribute("data-siswa")); p.dim[sel.getAttribute("data-dim")]=sel.value; });
-    document.querySelectorAll("input[data-projek]").forEach(function(inp){ getP5(inp.getAttribute("data-projek")).projek=inp.value.trim(); });
-    document.querySelectorAll("input[data-catp5]").forEach(function(inp){ getP5(inp.getAttribute("data-catp5")).catatan=inp.value.trim(); });
-    save(); toast("Penilaian P5 tersimpan.");
+    var keg=st.kegiatan, dim=st.dimensi, subs=ALUR_PL[dim]||[], sub=subs.length? st.subdimensi : "";
+    document.querySelectorAll("select.p5cap").forEach(function(sel){
+      var rec=getP5(sel.getAttribute("data-siswa"));
+      if(!rec.koku) rec.koku={};
+      if(!rec.koku[keg]) rec.koku[keg]={};
+      if(!rec.koku[keg][dim]) rec.koku[keg][dim]={};
+      if(sel.value) rec.koku[keg][dim][sub]=sel.value; else delete rec.koku[keg][dim][sub];
+      if(keg) rec.projek=keg;
+    });
+    save(); toast("Nilai kokurikuler tersimpan.");
   };
-};
+}
 
 /* =====================================================================
    KEHADIRAN
@@ -2790,6 +2916,32 @@ VIEWS.kehadiran=function(){
   h+="</table></div><div class='toolbar' style='margin-top:1rem'><button class='btn' id='btnSaveKh'>Simpan Kehadiran</button></div>";
   return h;
 };
+function kegiatanBaruModal(){
+  openModal("<h3>Kegiatan Kokurikuler Baru</h3>"
+    +"<div class='field'><label class='flabel'>Nama Kegiatan</label><input id='kbNama' placeholder='mis. Gerakan Senam Raga Ceria'/></div>"
+    +"<div class='modal-actions'><button class='btn ghost' id='kbBatal'>Batal</button><button class='btn' id='kbPakai'>Pakai Kegiatan Ini</button></div>");
+  document.getElementById("kbBatal").onclick=function(){ closeModal(); render(); };
+  document.getElementById("kbPakai").onclick=function(){
+    var nm=document.getElementById("kbNama").value.trim();
+    if(!nm){ toast("Nama kegiatan wajib diisi.","err"); return; }
+    viewState.p5.kegiatan=nm; closeModal(); render();
+  };
+  var inp=document.getElementById("kbNama"); if(inp) inp.focus();
+}
+function tampilAlurPerkembangan(){
+  var st=viewState.p5||{};
+  var dim=st.dimensi||"";
+  if(!dim){ toast("Pilih Dimensi Profil Lulusan terlebih dahulu.","err"); return; }
+  var subs=ALUR_PL[dim]||[];
+  var rows=subs.length? subs.map(function(s,i){
+      return "<tr><td data-lbl='No'>"+(i+1)+"</td><td data-lbl='Subdimensi'>"+esc(s.nama)+"</td><td data-lbl='Berkembang'>"+esc(s.berkembang)+"</td><td data-lbl='Cakap'>"+esc(s.cakap)+"</td><td data-lbl='Mahir'>"+esc(s.mahir)+"</td></tr>"; }).join("")
+    : "<tr><td data-lbl='No'>1</td><td data-lbl='Subdimensi'>Belum tersedia</td><td data-lbl='Berkembang'>Belum tersedia</td><td data-lbl='Cakap'>Belum tersedia</td><td data-lbl='Mahir'>Belum tersedia</td></tr>";
+  document.getElementById("modalBox").classList.add("wide");
+  openModal("<div class='alur-head'><h3>Alur Perkembangan Profil Lulusan Jenjang SD</h3><button type='button' class='alur-x' data-close='1' aria-label='Tutup'>&times;</button></div>"
+    +"<div class='alur-dim'>Dimensi "+esc(dim)+"</div>"
+    +"<div class='tblwrap'><table class='tbl alur'><thead><tr><th style='width:42px'>No</th><th>Subdimensi</th><th>Berkembang</th><th>Cakap</th><th>Mahir</th></tr></thead><tbody>"+rows+"</tbody></table></div>"
+    +"<div class='modal-actions'><button class='btn ghost' data-close='1'>Close</button></div>");
+}
 BINDS.kehadiran=function(){
   if(!document.getElementById("khRombel")) return;
   function hitung(){ var ef=parseInt(document.getElementById("khEfektif").value,10)||0;
@@ -3115,11 +3267,15 @@ function raporData(s){
     var namaTampil=namaMapelCetakRapor(m);
     return {no:no, nama:namaTampil, nilai:na===null?"belum dinilai":String(Math.round(na)), capaian:desk}; }
   var p5=getP5ro(s.id); var kok="Belum ada penilaian kokurikuler (P5) pada semester ini.";
-  if(p5 && (p5.projek || p5.catatan || DIMENSI_P5.some(function(d,i){ return p5.dim && p5.dim[i]; }))){
+  /* Kalimat kokurikuler dari format baru (koku: kegiatan > dimensi > subdimensi, v2.0.15). Tanpa ini nilai yang diisi lewat tampilan baru tidak pernah masuk rapor karena raporData hanya membaca format lama p5.dim. */
+  var kokuParts=[];
+  if(p5 && p5.koku){ Object.keys(p5.koku).forEach(function(keg){ var perKeg=p5.koku[keg]||{}; Object.keys(perKeg).forEach(function(dm){ var perDim=perKeg[dm]||{}; Object.keys(perDim).forEach(function(sb){ if(perDim[sb]) kokuParts.push("Pada dimensi "+dm+", subdimensi "+sb+", capaian ananda: "+perDim[sb]+"."); }); }); }); }
+  if(p5 && (p5.projek || p5.catatan || kokuParts.length || DIMENSI_P5.some(function(d,i){ return p5.dim && p5.dim[i]; }))){
     var parts=[];
     if(p5.projek) parts.push("Pada semester ini, ananda menunjukkan capaian yang baik dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler "+p5.projek+".");
     DIMENSI_P5.forEach(function(d,i){ if(p5.dim && p5.dim[i]) parts.push("Pada dimensi "+d+", capaian ananda: "+p5.dim[i]+"."); });
     if(p5.catatan) parts.push(p5.catatan);
+    parts=parts.concat(kokuParts);
     kok=parts.join(" ");
   }
   var eks=S.ekskul.filter(function(e){ return e.siswaId===s.id && e.tahun===c.tahun && e.semester===c.semester; })
@@ -3342,7 +3498,17 @@ var RAPOR_CSS="@page{size:A4;margin:11mm 12mm}"
    terpotong. Bila pustaka jsPDF belum termuat (perangkat luring
    saat pertama kali), unduhan jatuh ke file HTML siap cetak sebagai
    cadangan DENGAN pemberitahuan yang jelas. */
-function unduhRaporPDF(dataList, namaFile, btn){
+/* Nama berkas yang AMAN: hanya huruf/angka ASCII dan tanda hubung.
+   Karakter beraksen dilipat ke huruf dasarnya (é→e, –→-), karakter lain
+   dibuang/diganti hubung. Nama berkas non-ASCII pernah membuat unduhan
+   kehilangan ekstensi dan tampil hanya sebagai "download". */
+function berkasAman(s){
+  return String(s==null?"":s).normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
+}
+
+function unduhRaporPDF(dataList, namaFile, btn, opts){
+  opts=opts||{};
   var labelAsli=btn? btn.textContent : "";
   function sibuk(on,teks){ if(!btn) return; btn.disabled=on; btn.textContent=on? (teks||"Membuat PDF…") : labelAsli; }
   if(!window.jspdf || !window.jspdf.jsPDF){
@@ -3561,14 +3727,30 @@ function unduhRaporPDF(dataList, namaFile, btn){
     akhir(d);
     foot(d, pg);
   }
-  try{
-    dataList.forEach(function(d){ renderSiswa(d); });
-    sibuk(false);
-    if(pdf){ pdf.save(namaFile); toast("File PDF rapor terunduh: "+namaFile); }
-  }catch(err){
+  /* Render per siswa dalam potongan async (setTimeout di antara siswa)
+     supaya peramban sempat menggambar ulang teks progres "Membuat rapor
+     i dari N..." saat Cetak Massal satu rombel; tiap siswa tetap mulai
+     di halaman baru lewat renderSiswa yang sama. Untuk satu siswa,
+     seluruh proses selesai pada panggilan pertama seperti sebelumnya. */
+  var idxCetak=0;
+  function gagalCetak(err){
     sibuk(false);
     toast("Gagal membuat PDF"+(err&&err.message? " ("+err.message+")":"")+". Coba lagi.","err");
+    if(opts.gagal) opts.gagal();
   }
+  function langkahCetak(){
+    try{
+      if(idxCetak<dataList.length){
+        if(opts.progres) opts.progres(idxCetak+1, dataList.length);
+        renderSiswa(dataList[idxCetak]); idxCetak++;
+        if(idxCetak<dataList.length){ setTimeout(langkahCetak, 0); return; }
+      }
+      sibuk(false);
+      if(pdf){ pdf.save(namaFile); toast("File PDF rapor terunduh: "+namaFile); }
+      if(opts.selesai) opts.selesai(dataList.length);
+    }catch(err){ gagalCetak(err); }
+  }
+  langkahCetak();
 }
 /* =====================================================================
    CONTOH RAPOR — Siswa Demo, Kelas 4 A: format persis rapor SDN 1
@@ -3615,7 +3797,7 @@ function hapusContohRapor(){
 }
 VIEWS.cetak=function(){
   var st=viewState.cetak||(viewState.cetak={rombel:"",siswa:""});
-  var h=pageHead("Cetak Rapor","Format rapor resmi A4 mengikuti rapor SDN 1 Sungai Danau: kop identitas dan footer di setiap halaman, judul LAPORAN HASIL BELAJAR, tabel nilai kelompok Wajib dan Pilihan, kokurikuler, ekstrakurikuler, ketidakhadiran dan catatan wali kelas, keterangan kenaikan kelas (semester genap), lalu halaman penutup berisi tanggapan orang tua dan tanda tangan tiga kolom. Kelas 5 dicetak tepat 2 halaman (halaman 2 memuat sisa tabel, kokurikuler, ekstrakurikuler, ketidakhadiran, catatan, kenaikan kelas, tanggapan, dan tanda tangan); kelas lain 3 halaman. Unduh sebagai file PDF A4 yang rapi — siap dibagikan atau dicetak; pembuatan PDF memakai pustaka yang sudah tertanam di dalam aplikasi, jadi tidak memerlukan koneksi internet.");
+  var h=pageHead("Cetak Rapor","Format rapor resmi A4 mengikuti rapor SDN 1 Sungai Danau: kop identitas dan footer di setiap halaman, judul LAPORAN HASIL BELAJAR, tabel nilai kelompok Wajib dan Pilihan, kokurikuler, ekstrakurikuler, ketidakhadiran dan catatan wali kelas, keterangan kenaikan kelas (semester genap), lalu halaman penutup berisi tanggapan orang tua dan tanda tangan tiga kolom. Kelas 5 dicetak tepat 2 halaman (halaman 2 memuat sisa tabel, kokurikuler, ekstrakurikuler, ketidakhadiran, catatan, kenaikan kelas, tanggapan, dan tanda tangan); kelas lain 3 halaman. Unduh sebagai file PDF A4 yang rapi — siap dibagikan atau dicetak; pembuatan PDF memakai pustaka yang sudah tertanam di dalam aplikasi, jadi tidak memerlukan koneksi internet. Tombol Cetak Massal (Satu PDF) menggabungkan rapor seluruh peserta didik dalam rombel terpilih menjadi satu file PDF — tiap rapor mulai di halaman baru dengan isi yang sama persis seperti unduhan per siswa.");
   if(!S.rombel.length) return h+emptyBox("Belum ada rombel","Buat rombongan belajar dan isi nilai terlebih dahulu.");
   var rPilihCk=validRombelPilihan(st);
   if(!rPilihCk.length) return h+catatanBukanWaliHTML();
@@ -3625,8 +3807,9 @@ VIEWS.cetak=function(){
     +"<div class='field'><label class='flabel'>Peserta Didik</label><select id='ckSiswa'>"+sis.map(function(s){return "<option value='"+s.id+"'"+(st.siswa===s.id?" selected":"")+">"+esc(s.nama)+"</option>";}).join("")+"</select></div>"
     +"<div class='spacer'></div>"
     +"<button class='btn' id='btnPrintOne'>Unduh Rapor Ini (PDF)</button>"
-    +"<button class='btn ghost' id='btnPrintAll'>Unduh Satu Rombel (PDF)</button>"
-    +"<button class='btn ghost' id='btnArsipkan'>Simpan ke Arsip</button></div>";
+    +"<button class='btn ghost' id='btnPrintAll'>Cetak Massal (Satu PDF)</button>"
+    +"<button class='btn ghost' id='btnArsipkan'>Simpan ke Arsip</button></div>"
+    +"<div class='note small' id='ckProgress' style='display:none'></div>";
   if(!sis.length) return h+emptyBox("Belum ada siswa di rombel ini","Tambahkan siswa lewat menu Data Peserta Didik.");
   var s=siswaById(st.siswa);
   var sudah=S.arsip.some(function(a){return a.siswaId===s.id && a.tahun===ctx().tahun && a.semester===ctx().semester;});
@@ -3640,11 +3823,31 @@ BINDS.cetak=function(){
   var cks=document.getElementById("ckSiswa"); if(cks) cks.onchange=function(){ viewState.cetak.siswa=this.value; render(); };
   var bp1=document.getElementById("btnPrintOne"); if(!bp1) return;
   bp1.onclick=function(){ var s=siswaById(viewState.cetak.siswa); unduhRaporPDF([raporData(s)],"rapor-"+s.nama.replace(/\s+/g,"-")+"-"+ctx().semester+"-"+ctx().tahun.replace("/","-")+".pdf", bp1); };
+  /* CETAK MASSAL (SATU PDF): satu PDF berisi rapor SEMUA siswa rombel
+     terpilih (pemilih rombel yang sama seperti cetak per siswa, termasuk
+     pembatasan peran Wali Kelas), urut sesuai daftar siswa, tiap siswa
+     mulai di halaman baru. Isi tiap rapor dibangun oleh raporData() dan
+     digambar oleh unduhRaporPDF() yang sama persis dengan cetak per
+     siswa, jadi isinya tidak bisa berbeda. Semua siswa ikut tercetak,
+     termasuk yang nilainya belum lengkap ("belum dinilai"). Nama berkas
+     hanya ASCII lewat berkasAman(): rapor-massal-<rombel>-<semester>-
+     <tahun ajaran>.pdf. Selama pembuatan, progres "Membuat rapor i
+     dari N..." tampil di tombol dan di kotak #ckProgress, lalu
+     ringkasan "N rapor dalam 1 PDF" sesudahnya. */
   var bpa=document.getElementById("btnPrintAll");
   bpa.onclick=function(){
     var sis=siswaSorted(S.siswa.filter(function(s){return s.rombelId===viewState.cetak.rombel && s.tahun===ctx().tahun;}));
+    if(!sis.length){ toast("Belum ada siswa di rombel ini.","err"); return; }
     var r=rombelById(viewState.cetak.rombel);
-    unduhRaporPDF(sis.map(function(s){return raporData(s);}),"rapor-rombel-"+(r?r.nama.replace(/\s+/g,"-"):"")+"-"+ctx().semester+"-"+ctx().tahun.replace("/","-")+".pdf", bpa);
+    var prog=document.getElementById("ckProgress");
+    function tampilProg(html){ if(prog){ prog.style.display=""; prog.innerHTML=html; } }
+    var namaFile=berkasAman("rapor-massal-"+(r?r.nama:"rombel")+"-"+ctx().semester+"-"+ctx().tahun)+".pdf";
+    tampilProg("Menyiapkan Cetak Massal untuk <b>"+sis.length+" siswa</b>&hellip;");
+    unduhRaporPDF(sis.map(function(s){return raporData(s);}), namaFile, bpa, {
+      progres:function(i,total){ tampilProg("Membuat rapor <b>"+i+" dari "+total+"</b>&hellip;"); bpa.textContent="Membuat rapor "+i+" dari "+total+"…"; },
+      selesai:function(total){ tampilProg("Selesai: <b>"+total+" rapor dalam 1 PDF</b> terunduh sebagai <b>"+esc(namaFile)+"</b>."); },
+      gagal:function(){ tampilProg("Pembuatan PDF massal gagal. Silakan coba lagi."); }
+    });
   };
   document.getElementById("btnArsipkan").onclick=function(){
     if(!guardEdit()) return;
@@ -3733,7 +3936,7 @@ VIEWS.panduan=function(){
   +"<li style='margin:.35rem 0'><b>Nilai Tersimpan:</b> periksa hasil pengolahan nilai akhir seluruh mapel per rombel. Di halaman ini bobot komponen penilaian diatur (bawaan Formatif 30% + Sumatif 70%) dan rekap nilai dapat diekspor ke CSV. Siswa yang belum lengkap nilainya ditandai <b>Belum lengkap</b> — nilai yang kosong tidak pernah dihitung sebagai nol.</li>"
   +"<li style='margin:.35rem 0'><b>Deskripsi:</b> buat deskripsi capaian secara otomatis dari TP dan nilai yang sebenarnya, periksa dan sunting bahasanya bila perlu, lalu simpan. Deskripsi inilah yang tercetak di rapor.</li></ol></div>"
   +"<div class='card'><h3>Tahap 5 — Kelengkapan Rapor oleh Wali Kelas</h3><ol style='margin:.2rem 0 .2rem 1.2rem;padding:0'>"
-  +"<li style='margin:.35rem 0'><b>Nilai Kokurikuler (P5):</b> isi nama projek dan predikat capaian setiap siswa pada 6 dimensi Profil Pelajar Pancasila. Hasilnya dilaporkan terpisah dari nilai mata pelajaran.</li>"
+  +"<li style='margin:.35rem 0'><b>Nilai Kokurikuler:</b> pilih kelompok, kegiatan kokurikuler, dan dimensi Profil Lulusan, lalu isi capaian setiap siswa per subdimensi (Berkembang, Cakap, Mahir). Tombol <b>Alur Perkembangan</b> menampilkan deskripsi capaian tiap subdimensi pada dimensi yang dipilih. Hasilnya dilaporkan terpisah dari nilai mata pelajaran.</li>"
   +"<li style='margin:.35rem 0'><b>Kehadiran:</b> isi jumlah hari efektif serta ketidakhadiran setiap siswa (sakit, izin, tanpa keterangan); persentase kehadiran dihitung otomatis.</li>"
   +"<li style='margin:.35rem 0'><b>Ekstrakurikuler:</b> catat kegiatan yang diikuti setiap siswa beserta predikat dan deskripsinya.</li>"
   +"<li style='margin:.35rem 0'><b>Catatan Wali Kelas:</b> pilih kelas, tulis catatan perkembangan untuk setiap siswa, lalu simpan. Pada <b>Semester Genap</b> muncul kolom <b>Keputusan</b> untuk mengisi keputusan naik kelas setiap siswa.</li></ol></div>"
