@@ -883,6 +883,30 @@ function migrasiNamaRombel(){
 }
 var S;
 var ONLINE={server:false,configured:false,authenticated:false,version:0,finalized:false,saving:false,pending:false,conflict:false};
+/* ---------- Kehadiran pengguna online (v2.0.18) ----------
+   HADIR menyimpan hasil terakhir daftar pengguna online untuk
+   kartu "Online" di Dashboard Admin. mode: "offline" (belum ada
+   sesi online — di berkas offline selalu ini, kartu menampilkan
+   "1 (perangkat ini)"), "online" (sesi online aktif), "gagal"
+   (pengambilan terakhir gagal — kartu menampilkan "—"). mode
+   diubah menjadi "online" hanya saat masuk berhasil. */
+var HADIR={mode:"offline",jumlah:null,pengguna:[],gagal:false};
+var timerDenyut=null, timerHadir=null;
+/* Denyut tiap 120 detik selama sesi online (satu timer saja).
+   kirimDenyut() sendiri hidup di blok fungsi online di bawah. */
+function mulaiDenyut(){ if(HADIR.mode!=="online") return; kirimDenyut(); if(!timerDenyut) timerDenyut=setInterval(function(){ kirimDenyut(); },120000); }
+function hentikanDenyut(){ if(timerDenyut){ clearInterval(timerDenyut); timerDenyut=null; } }
+/* Perbarui kartu Online di tempat, tanpa render ulang. */
+function perbaruiKartuOnline(){
+  var n=document.getElementById("onlineJumlah"), d=document.getElementById("onlineDaftar");
+  if(!n||!d) return;
+  if(HADIR.gagal){ n.textContent="—"; d.textContent="Tidak dapat memuat data online."; return; }
+  if(HADIR.jumlah===null){ n.textContent="—"; d.textContent="Memuat…"; return; }
+  n.textContent=String(HADIR.jumlah);
+  if(!HADIR.pengguna.length){ d.textContent="Tidak ada pengguna lain yang sedang online."; return; }
+  var t=HADIR.pengguna.slice(0,20);
+  d.textContent=t.map(function(p){ return p.name+" ("+labelPeranAman(p.role)+")"; }).join(", ")+(HADIR.pengguna.length>20?" (+ "+(HADIR.pengguna.length-20)+" lagi)":"");
+}
 function saveLocal(){
   try{ var sesi=S.session; S.session=null; try{ localStorage.setItem(LS_KEY,JSON.stringify(S)); } finally{ S.session=sesi; } }
   catch(e){ toast("Penyimpanan penuh/gagal: "+e.message,"err"); }
@@ -925,17 +949,37 @@ async function onlineHydrate(){
   var me=await onlineJson('/api/auth/me');
   if(!me.ok||!me.data.user)return false;
   var sr=await onlineJson('/api/state');if(!sr.ok)return false;
-  S=sr.data.state;S.session={guruId:sr.data.user.guruId||"",masukPada:new Date().toISOString()};S.role=sr.data.user.role||"admin";ONLINE.authenticated=true;ONLINE.configured=true;ONLINE.version=Number(sr.data.version||1);ONLINE.finalized=!!sr.data.finalized;if(sr.data.user.role==="admin"||sr.data.user.role==="kepsek")saveLocal();return true;
+  S=sr.data.state;S.session={guruId:sr.data.user.guruId||"",masukPada:new Date().toISOString()};S.role=sr.data.user.role||"admin";ONLINE.authenticated=true;ONLINE.configured=true;ONLINE.version=Number(sr.data.version||1);ONLINE.finalized=!!sr.data.finalized;if(sr.data.user.role==="admin"||sr.data.user.role==="kepsek")saveLocal();HADIR.mode="online";mulaiDenyut();return true;
 }
 async function onlineLogin(username,password){
   if(!ONLINE.server||!ONLINE.configured)return{ok:false,status:0,data:{error:"Server online belum siap."}};
   var r=await onlineJson('/api/auth/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,password:password})});if(!r.ok)return r;
   var sr=await onlineJson('/api/state');if(!sr.ok)return{ok:false,status:sr.status,data:{error:'State server tidak dapat dimuat.'}};
-  S=sr.data.state;S.session={guruId:r.data.user.guruId||"",masukPada:new Date().toISOString()};S.role=r.data.user.role||"admin";ONLINE.authenticated=true;ONLINE.version=Number(sr.data.version||1);ONLINE.finalized=!!sr.data.finalized;if(r.data.user.role==="admin"||r.data.user.role==="kepsek")saveLocal();return{ok:true,data:r.data};
+  S=sr.data.state;S.session={guruId:r.data.user.guruId||"",masukPada:new Date().toISOString()};S.role=r.data.user.role||"admin";ONLINE.authenticated=true;ONLINE.version=Number(sr.data.version||1);ONLINE.finalized=!!sr.data.finalized;if(r.data.user.role==="admin"||r.data.user.role==="kepsek")saveLocal();HADIR.mode="online";mulaiDenyut();return{ok:true,data:r.data};
 }
 async function onlineSave(){
   if(!ONLINE.authenticated||ONLINE.conflict)return;if(ONLINE.saving){ONLINE.pending=true;return;}ONLINE.saving=true;
   try{var r=await onlineJson('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:ONLINE.version,state:onlineStatePayload()})});if(r.ok)ONLINE.version=Number(r.data.version||ONLINE.version);else if(r.status===409){ONLINE.conflict=true;toast("Data berubah di server oleh pengguna lain. Muat ulang halaman sebelum melanjutkan agar data tidak saling menimpa.","err");}else if(r.status===423){ONLINE.finalized=true;await onlineHydrate();toast("Periode sudah difinalisasi dan dikunci. Perubahan tidak disimpan.","err");}else if(r.status===401){ONLINE.authenticated=false;toast("Sesi online berakhir. Silakan masuk kembali.","err");}}catch(e){toast("Sinkronisasi server gagal: "+e.message,"err");}finally{ONLINE.saving=false;if(ONLINE.pending&&!ONLINE.conflict){ONLINE.pending=false;onlineSave();}}
+}
+/* Denyut kehadiran (v2.0.18): catat pengguna ini sebagai aktif di
+   server. Hanya dipanggil saat sesi online aktif. */
+function kirimDenyut(){ if(!ONLINE.authenticated) return; onlineJson('/api/online/heartbeat',{method:'POST'}).catch(function(){}); }
+/* Ambil daftar pengguna online untuk kartu Dashboard Admin.
+   Hasil disimpan di HADIR lalu kartu diperbarui di tempat. */
+async function muatPenggunaAktif(){
+  if(!ONLINE.authenticated||S.role!=="admin") return;
+  try{ var r=await onlineJson('/api/online/users'); if(!r.ok) throw new Error("gagal");
+    HADIR.mode="online"; HADIR.gagal=false; HADIR.jumlah=Number(r.data.count||0); HADIR.pengguna=Array.isArray(r.data.users)?r.data.users:[];
+  }catch(e){ HADIR.gagal=true; }
+  perbaruiKartuOnline();
+}
+/* Ambil daftar pengguna (Admin) untuk menu Data Pengguna. */
+async function muatPenggunaServer(){
+  if(!ONLINE.authenticated) return;
+  try{ var r=await onlineJson('/api/admin/users'); if(!r.ok) throw new Error("gagal");
+    DATA_PENGGUNA.mode="online"; DATA_PENGGUNA.gagal=false;
+    DATA_PENGGUNA.list=Array.isArray(r.data.users)?r.data.users:[];
+  }catch(e){ DATA_PENGGUNA.mode="online"; DATA_PENGGUNA.gagal=true; DATA_PENGGUNA.list=[]; }
 }
 function save(){try{if(typeof paksaPeranLogin==="function")paksaPeranLogin();saveLocal();if(ONLINE&&ONLINE.authenticated)onlineSave();}catch(e){toast("Penyimpanan gagal: "+e.message,"err");}}
 
@@ -970,6 +1014,9 @@ function predikat(na,mapelId){ if(na===null) return "-"; var k=kktpOf(mapelId);
 function canEdit(){ return S.role!=="kepsek"; }
 function guardEdit(){ if(ONLINE&&ONLINE.finalized){ toast("Periode "+ctx().tahun+" "+ctx().semester+" sudah difinalisasi dan dikunci.","err"); return false; } if(!canEdit()){ toast("Peran Kepala Sekolah bersifat lihat saja (read-only). Ganti peran di kanan atas untuk mengedit.","err"); return false; } return true; }
 function labelPeran(r){ return ({admin:"Admin",kepsek:"Kepala Sekolah",guru:"Guru Mapel",wali:"Wali Kelas"})[r||"admin"]||"Admin"; }
+/* labelPeran() memetakan peran tak dikenal ke "Admin"; untuk akun
+   yang belum diaktifkan tampilkan "Belum Diaktifkan" (v2.0.18). */
+function labelPeranAman(r){ return r==="pending"?"Belum Diaktifkan":labelPeran(r); }
 /* =====================================================================
    MASUK (LOGIN) & AKUN PENGGUNA
    Aplikasi dibuka lewat layar masuk bergaya e-Rapor SD. Username =
@@ -1262,6 +1309,7 @@ async function lakukanLogin(){
 }
 async function lakukanKeluar(){
   if(ONLINE.authenticated){try{await onlineJson('/api/auth/logout',{method:'POST'});}catch(e){}ONLINE.authenticated=false;}
+  hentikanDenyut();HADIR.mode="offline";HADIR.jumlah=null;HADIR.pengguna=[];HADIR.gagal=false;
   S.session=null;saveLocal();document.getElementById("lgUser").value="";tampilkanLogin();toast("Anda sudah keluar dari aplikasi.");
 }
 function bukaLupaPassword(){
@@ -1332,7 +1380,7 @@ function initLogin(){
    itu juga; pengguna Wali Kelas & Guru Mapel terkunci pada peran
    loginnya (lihat KUNCI PERAN).
    ===================================================================== */
-var MENU_ADMIN=["sekolah","guru","rombel","mapel","struktur","arsip","pengaturan","backup"];
+var MENU_ADMIN=["sekolah","guru","pengguna","rombel","mapel","struktur","arsip","pengaturan","backup"];
 function penggunaAktif(){ var g=sesiGuru(); if(g) return g; return (S.guru&&S.guru.length)? S.guru[0] : null; }
 /* Mapel ampuan seorang guru dari kolom "Mata Pelajaran Ampuan" di Data
    Guru. Isi kolom itu satu nama mapel; beberapa ampuan dapat ditulis
@@ -1390,6 +1438,9 @@ function validRombelPilihan(st){
   return list;
 }
 function menuTerlarang(id){
+  /* Data Pengguna khusus Admin (juga tertutup untuk Kepala Sekolah);
+     menu Admin lain tetap dapat dibuka Kepala Sekolah untuk memantau. */
+  if(id==="pengguna") return S.role!=="admin";
   return (S.role==="guru"||S.role==="wali") && MENU_ADMIN.indexOf(id)>=0;
 }
 function catatanAmpuanHTML(){
@@ -1457,7 +1508,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.17";
+var APP_VERSION="2.0.18";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -1509,6 +1560,7 @@ var MENU=[
   {group:"MENU ADMIN"},
   {id:"sekolah", label:"Identitas Sekolah", ic:icon("<path d='M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6'/>")},
   {id:"guru", label:"Data Guru", ic:icon("<circle cx='12' cy='8' r='4'/><path d='M4 21c0-4 3.6-6 8-6s8 2 8 6'/>")},
+  {id:"pengguna", label:"Data Pengguna", ic:icon("<circle cx='9' cy='8' r='3.5'/><path d='M2.5 20c.6-3.4 3.2-5 6.5-5s5.9 1.6 6.5 5M16 4.6a3.5 3.5 0 0 1 0 6.8M17.5 15.3c2 .6 3.5 2 4 4.7'/>")},
   {id:"rombel", label:"Rombel", ic:icon("<rect x='3' y='4' width='18' height='14' rx='2'/><path d='M3 9h18M8 21h8'/>")},
   {id:"mapel", label:"Mata Pelajaran", ic:icon("<path d='M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5'/>")},
   {id:"struktur", label:"Struktur Kurikulum", ic:icon("<path d='M12 3v3M12 18v3M3 12h3M18 12h3'/><rect x='9' y='9' width='6' height='6' rx='1'/>")},
@@ -1542,6 +1594,7 @@ function pageHead(judul,sub){ return "<div class='pagehead'><h2>"+esc(judul)+"</
 function emptyBox(big,sub,btnHtml){ return "<div class='card empty'><div class='big'>"+esc(big)+"</div><div>"+esc(sub)+"</div>"+(btnHtml||"")+"</div>"; }
 function render(){
   terapkanTema();
+  if(timerHadir){clearInterval(timerHadir);timerHadir=null;}
   paksaPeranLogin();
   var v=document.getElementById("view");
   if(menuTerlarang(currentView)){
@@ -1592,6 +1645,21 @@ function guruBelumSelesai(sisList, mapelList){
     });
   });
   return out;
+}
+/* Kartu "Online" di Rekap Data Dashboard (v2.0.18), hanya untuk
+   Admin. Mode offline (HADIR.mode "offline", selalu begitu di
+   berkas offline): menampilkan "1 (perangkat ini)". Mode online:
+   jumlah + daftar nama dan peran pengguna aktif 5 menit terakhir
+   (diisi muatPenggunaAktif); sebelum data pertama tiba atau bila
+   gagal, menampilkan "—". */
+function kartuOnlineHTML(){
+  var isiNum, isiSub;
+  if(HADIR.mode!=="online"){ isiNum="1"; isiSub="perangkat ini"; }
+  else if(HADIR.gagal){ isiNum="—"; isiSub="Tidak dapat memuat data online."; }
+  else if(HADIR.jumlah===null){ isiNum="—"; isiSub="Memuat…"; }
+  else if(!HADIR.pengguna.length){ isiNum=String(HADIR.jumlah); isiSub="Tidak ada pengguna lain yang sedang online."; }
+  else { var t=HADIR.pengguna.slice(0,20); isiNum=String(HADIR.jumlah); isiSub=t.map(function(p){ return p.name+" ("+labelPeranAman(p.role)+")"; }).join(", ")+(HADIR.pengguna.length>20?" (+ "+(HADIR.pengguna.length-20)+" lagi)":""); }
+  return "<div class='stat' id='statOnline'><div class='stxt'><div class='slbl'>Online</div><div class='num' id='onlineJumlah'>"+esc(isiNum)+"</div><div class='sub' id='onlineDaftar'>"+esc(isiSub)+"</div></div><div class='sicon'>"+icon("<circle cx='9' cy='8' r='3.5'/><path d='M2.5 20c.6-3.4 3.2-5 6.5-5s5.9 1.6 6.5 5M16 4.6a3.5 3.5 0 0 1 0 6.8M17.5 15.3c2 .6 3.5 2 4 4.7'/>")+"</div></div>";
 }
 VIEWS.dashboard=function(){
   var c=ctx();
@@ -1650,7 +1718,7 @@ VIEWS.dashboard=function(){
     +"<div class='stat'><div class='stxt'><div class='slbl'>Mapel</div><div class='num'>"+dMapel.length+"</div><div class='sub'>"+(lkMapel?"Mapel ampuan Anda":"Mata pelajaran terdaftar")+"</div></div><div class='sicon'>"+icon("<path d='M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z'/><path d='M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5'/>")+"</div></div>"
     +"<div class='stat'><div class='stxt'><div class='slbl'>Pembelajaran</div><div class='num'>"+tpTotal+"</div><div class='sub'>Tujuan Pembelajaran · "+tpSemester+" di semester ini</div></div><div class='sicon'>"+icon("<path d='M22 9 12 4 2 9l10 5 10-5z'/><path d='M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5'/><path d='M22 9v5'/>")+"</div></div>"
     +"<div class='stat'><div class='stxt'><div class='slbl'>Ekskul</div><div class='num'>"+jmlEkskul+"</div><div class='sub'>Kegiatan ekstrakurikuler semester ini</div></div><div class='sicon'>"+icon("<path d='M6 3h12l4 6-10 13L2 9z'/><path d='M11 3 8 9l4 13 4-13-3-6'/><path d='M2 9h20'/>")+"</div></div>"
-    +"<div class='stat'><div class='stxt'><div class='slbl'>Peserta Ekskul</div><div class='num'>"+jmlPesertaEkskul+"</div><div class='sub'>Peserta didik terdaftar di ekskul</div></div><div class='sicon'>"+icon("<rect x='4' y='3' width='16' height='18' rx='2'/><path d='M9 3v18'/><path d='M12.5 8h4M12.5 12h4'/>")+"</div></div>"
+    +"<div class='stat'><div class='stxt'><div class='slbl'>Peserta Ekskul</div><div class='num'>"+jmlPesertaEkskul+"</div><div class='sub'>Peserta didik terdaftar di ekskul</div></div><div class='sicon'>"+icon("<rect x='4' y='3' width='16' height='18' rx='2'/><path d='M9 3v18'/><path d='M12.5 8h4M12.5 12h4'/>")+"</div></div>"+(S.role==="admin"?kartuOnlineHTML():"")
     +"</div>"
     +"<p class='small muted' style='margin:.8rem 0 0'>Guru terdaftar: "+S.guru.length+" orang · Rapor diarsipkan: "+S.arsip.length+" (semua tahun &amp; semester).</p></div>";
   h+="<div class='panel'><div class='secbar'>Panduan Aplikasi</div>"
@@ -1685,6 +1753,9 @@ VIEWS.dashboard=function(){
   return h;
 };
 BINDS.dashboard=function(){
+  /* Kartu Online (v2.0.18): ambil data saat Dashboard tampil +
+     segarkan tiap 60 detik; timer tunggal, direset di render(). */
+  if(HADIR.mode==="online"&&S.role==="admin"){ muatPenggunaAktif(); if(timerHadir)clearInterval(timerHadir); timerHadir=setInterval(function(){ if(HADIR.mode==="online"&&S.role==="admin") muatPenggunaAktif(); },60000); }
   var fin=document.getElementById("btnFinalizeOnline"); if(fin) fin.onclick=function(){
     if(!confirm("Finalisasi periode "+ctx().tahun+" "+ctx().semester+"? Setelah dikunci, nilai tidak dapat diubah. (Admin dapat membuka kunci lagi dari Dashboard.)")) return;
     fetch('/api/finalize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tahun:ctx().tahun,semester:ctx().semester,version:ONLINE.version})}).then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});}).then(function(x){if(!x.ok)throw new Error(x.d.message||x.d.error||"Gagal finalisasi");ONLINE.version=x.d.version;ONLINE.finalized=true;render();toast("Periode berhasil difinalisasi dan dikunci.");}).catch(function(e){toast(e.message,"err");});
@@ -1983,6 +2054,173 @@ BINDS.guru=function(){
 /* =====================================================================
    ROMBONGAN BELAJAR
    ===================================================================== */
+/* =====================================================================
+   DATA PENGGUNA (khusus Admin, v2.0.18)
+   Daftar akun login aplikasi, mengikuti halaman Data Pengguna e-Rapor
+   resmi (tombol Tambah + Generate, tab per peran, Search, kolom
+   Username/Nama/Level/Status Aktif/Login Terakhir/IP/Status Online/
+   Opsi). Penyesuaian dengan model data aplikasi ini:
+   - TANPA kolom e-mail: pengguna tidak punya alamat e-mail.
+   - TANPA tab Siswa: siswa tidak login ke aplikasi ini.
+   - Status Aktif dibaca dari app_users (server); di mode lokal semua
+     pengguna di Data Guru dianggap Aktif.
+   - Login Terakhir dari sesi masuk terakhir di server; di mode lokal
+     selalu "—".
+   - IP = IP aktivitas terakhir yang tercatat di server (dari denyut);
+     di mode lokal "—".
+   - Status Online = aktif dalam 5 menit terakhir (sama seperti kartu
+     Dashboard); di mode lokal, pengguna perangkat ini saja yang Online.
+   - Akun login dibuat server oleh syncUsers setiap kali data disimpan:
+     Tambah Pengguna membuat record guru (password default), Generate
+     memastikan semua guru punya akun (idempoten — tidak menyentuh
+     akun yang sudah ada).
+   ===================================================================== */
+var DATA_PENGGUNA={list:[],mode:"offline",gagal:false,tab:"semua",cari:"",memuat:true};
+function formatWaktuPengguna(s){
+  if(!s) return "—";
+  var d=new Date(s); if(isNaN(d.getTime())) return "—";
+  var bln=["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+  function p(n){ return (n<10?"0":"")+n; }
+  return d.getDate()+" "+bln[d.getMonth()]+" "+d.getFullYear()+" "+p(d.getHours())+":"+p(d.getMinutes());
+}
+function daftarPenggunaLokal(){
+  var saya=S.session?S.session.guruId:"";
+  DATA_PENGGUNA.mode="offline"; DATA_PENGGUNA.gagal=false; DATA_PENGGUNA.memuat=false;
+  DATA_PENGGUNA.list=(S.guru||[]).map(function(g){ return {id:g.id,username:usernameGuru(g),name:g.nama,guruId:g.id,role:peranEfektif(g),active:true,lastLogin:null,ip:null,online:!!(saya&&saya===g.id)}; });
+}
+async function muatDataPengguna(){
+  /* Mode online: daftar dari server. Mode lokal: daftar dari Data Guru
+     di perangkat ini. */
+  if(HADIR.mode==="online"){ await muatPenggunaServer(); }
+  else { daftarPenggunaLokal(); }
+  DATA_PENGGUNA.memuat=false;
+  gambarTabelPengguna();
+}
+function daftarPenggunaTersaring(){
+  var tab=DATA_PENGGUNA.tab, cari=String(DATA_PENGGUNA.cari||"").trim().toLowerCase();
+  return DATA_PENGGUNA.list.filter(function(u){
+    if(tab!=="semua"&&u.role!==tab) return false;
+    if(cari){ var h=((u.username||"")+" "+(u.name||"")).toLowerCase(); if(h.indexOf(cari)<0) return false; }
+    return true;
+  });
+}
+function tabPenggunaHTML(){
+  var tabs=[["semua","Semua"],["admin","Administrator"],["guru","Guru Mapel"],["wali","Wali Kelas"],["kepsek","Kepala Sekolah"]];
+  return tabs.map(function(t){
+    var n=t[0]==="semua"?DATA_PENGGUNA.list.length:DATA_PENGGUNA.list.filter(function(u){return u.role===t[0];}).length;
+    return "<button class='btn small"+(DATA_PENGGUNA.tab===t[0]?"":" ghost")+"' data-tabpengguna='"+t[0]+"'>"+esc(t[1])+" ("+n+")</button>";
+  }).join(" ");
+}
+function barisPenggunaHTML(u,i){
+  var g=u.guruId?guruById(u.guruId):null;
+  var level=u.role==="pending"?"Belum Diaktifkan":labelPeran(u.role);
+  var aktif=u.active?"<span class='pill ok'>Aktif</span>":"<span class='pill bad'>Nonaktif</span>";
+  var login=u.lastLogin?esc(formatWaktuPengguna(u.lastLogin)):"—";
+  var ip=u.ip?esc(u.ip):"—";
+  var on=u.online?"<span class='pill ok'>Online</span>":"<span class='pill'>Offline</span>";
+  var opsi=g?"<button class='btn ghost small' data-pureset='"+g.id+"'>Reset Password</button> <button class='btn ghost small' data-puperan='"+g.id+"'>Ubah Peran</button>":"<span class='muted small'>—</span>";
+  return "<tr><td>"+(i+1)+"</td><td><b>"+esc(u.username||"")+"</b></td><td>"+esc(u.name||"")+"</td><td>"+esc(level)+"</td><td>"+aktif+"</td><td>"+login+"</td><td>"+ip+"</td><td>"+on+"</td><td>"+opsi+"</td></tr>";
+}
+function tabelPenggunaHTML(){
+  if(DATA_PENGGUNA.memuat) return "<p class='small muted'>Memuat data pengguna…</p>";
+  if(DATA_PENGGUNA.gagal) return "<div class='note warnn'><b>Gagal memuat data pengguna dari server.</b> Periksa koneksi, lalu buka kembali menu ini.</div>";
+  if(!DATA_PENGGUNA.list.length) return emptyBox("Belum ada data pengguna","Tambahkan lewat tombol di atas atau Generate Semua Pengguna.");
+  var rows=daftarPenggunaTersaring();
+  if(!rows.length) return "<p class='small muted'>Tidak ada pengguna yang cocok dengan pencarian/tab ini.</p>";
+  var h="<div class='tblwrap'><table class='tbl'><tr><th>No</th><th>Username</th><th>Nama Pengguna</th><th>Level</th><th>Status Aktif</th><th>Login Terakhir</th><th>IP</th><th>Status Online</th><th>Opsi</th></tr>";
+  rows.forEach(function(u,i){ h+=barisPenggunaHTML(u,i); });
+  return h+"</table></div><p class='small muted'>Menampilkan "+rows.length+" dari "+DATA_PENGGUNA.list.length+" pengguna.</p>";
+}
+function gambarTabelPengguna(){
+  var w=document.getElementById("tblPenggunaWrap"); if(!w) return;
+  w.innerHTML=tabelPenggunaHTML();
+  var info=document.getElementById("infoPengguna");
+  if(info) info.textContent=DATA_PENGGUNA.mode==="online"?"Data dari server.":"Data lokal perangkat ini — Login Terakhir dan IP belum tercatat.";
+  document.querySelectorAll("[data-tabpengguna]").forEach(function(b){ b.classList.toggle("ghost", b.getAttribute("data-tabpengguna")!==DATA_PENGGUNA.tab); });
+  kawatOpsiPengguna();
+}
+function kawatOpsiPengguna(){
+  /* Reset Password memakai ulang alur Profile: kosongkan hash pribadi
+     (server memakai verifier password default; field yang hilang
+     berarti pertahankan hash lama — jadi reset memakai string kosong). */
+  document.querySelectorAll("[data-pureset]").forEach(function(b){ b.onclick=function(){
+    if(!guardEdit()) return;
+    var g=guruById(b.getAttribute("data-pureset")); if(!g) return;
+    g.pwHash=""; g.salt=""; save(); toast("Password "+g.nama+" sudah direset ke password default.");
+  }; });
+  /* Ubah Peran memakai ulang formulir Data Guru (field Peran di sana
+     adalah satu-satunya jalur permanen mengubah peran pengguna). */
+  document.querySelectorAll("[data-puperan]").forEach(function(b){ b.onclick=function(){
+    if(!guardEdit()) return;
+    var g=guruById(b.getAttribute("data-puperan")); if(!g) return;
+    guruForm(g);
+  }; });
+}
+function tambahPenggunaForm(){
+  var popts=[["","Otomatis (Kepala Sekolah dari Jenis PTK; Wali Kelas bila wali rombel; selain itu Guru Mapel)"],["admin","Admin"],["kepsek","Kepala Sekolah"],["guru","Guru Mapel"],["wali","Wali Kelas"]].map(function(x){ return "<option value='"+x[0]+"'>"+esc(x[1])+"</option>"; }).join("");
+  openModal("<h3>Tambah Pengguna</h3>"
+    +"<p class='small muted'>Pengguna baru dibuat sebagai data guru dengan password default. Akun login dibuat otomatis saat data disimpan ke server (atau saat data disinkronkan nanti, bila sedang offline).</p>"
+    +"<div class='field'><label class='flabel'>Nama Pengguna (dengan gelar)</label><input id='puNama'/></div>"
+    +"<div class='field'><label class='flabel'>Username Masuk (sesuai daftar pengguna e-Rapor; kosongkan untuk masuk dengan nama lengkap)</label><input id='puUsername'/></div>"
+    +"<div class='field'><label class='flabel'>Level / Peran saat Masuk</label><select id='puPeran'>"+popts+"</select></div>"
+    +"<div class='modal-actions'><button class='btn ghost' data-close='1'>Batal</button><button class='btn' id='puSave'>Simpan</button></div>");
+  document.getElementById("puSave").onclick=function(){
+    var nama=document.getElementById("puNama").value.trim(); if(!nama){ toast("Nama pengguna wajib diisi.","err"); return; }
+    var username=document.getElementById("puUsername").value.trim();
+    if(username&&S.guru.some(function(g){ return usernameGuru(g).toLowerCase()===username.toLowerCase(); })){ toast("Username sudah dipakai pengguna lain.","err"); return; }
+    S.guru.push({id:uid(),nama:nama,username:username,peran:document.getElementById("puPeran").value,mapel:"",waliRombel:"",ampuRombel:[],nip:"",nuptk:"",jk:"",jenisPtk:"Guru",ttd:"",fotoProfil:""});
+    save(); closeModal(); muatDataPengguna(); setTimeout(muatDataPengguna,1000);
+    toast("Pengguna "+nama+" ditambahkan (password default).");
+  };
+}
+function generatePengguna(){
+  /* Akun login dibuat server oleh syncUsers setiap kali data disimpan;
+     tombol ini memastikan semua guru di Data Guru punya akun. */
+  if(HADIR.mode==="online"){ save(); }
+  else { imporGuruSeed(); save(); }
+  toast("Akun login dipastikan untuk semua guru di Data Guru.");
+  setTimeout(muatDataPengguna,1000);
+}
+function unduhCsvPengguna(){
+  var rows=[["No","Username","Nama Pengguna","Level","Status Aktif","Login Terakhir","IP","Status Online"]];
+  daftarPenggunaTersaring().forEach(function(u,i){
+    rows.push([i+1,u.username||"",u.name||"",u.role==="pending"?"Belum Diaktifkan":labelPeran(u.role),u.active?"Aktif":"Nonaktif",u.lastLogin?formatWaktuPengguna(u.lastLogin):"—",u.ip||"—",u.online?"Online":"Offline"]);
+  });
+  downloadFile("data-pengguna-"+ctx().tahun.replace("/","-")+"-"+ctx().semester+".csv","﻿"+toCSV(rows),"text/csv;charset=utf-8");
+}
+function cetakPengguna(){
+  var pa=document.getElementById("printArea"); if(!pa) return;
+  var rows=daftarPenggunaTersaring();
+  var h="<h2>Data Pengguna — "+esc((S.sekolah&&S.sekolah.nama)||"")+"</h2><p>"+esc(ctx().tahun+" "+ctx().semester)+" · "+rows.length+" pengguna</p>"
+    +"<table border='1' cellspacing='0' cellpadding='4' style='border-collapse:collapse;width:100%;font-size:12px'><tr><th>No</th><th>Username</th><th>Nama Pengguna</th><th>Level</th><th>Status Aktif</th><th>Login Terakhir</th><th>IP</th><th>Status Online</th></tr>";
+  rows.forEach(function(u,i){ h+="<tr><td>"+(i+1)+"</td><td>"+esc(u.username||"")+"</td><td>"+esc(u.name||"")+"</td><td>"+esc(u.role==="pending"?"Belum Diaktifkan":labelPeran(u.role))+"</td><td>"+(u.active?"Aktif":"Nonaktif")+"</td><td>"+esc(u.lastLogin?formatWaktuPengguna(u.lastLogin):"—")+"</td><td>"+esc(u.ip||"—")+"</td><td>"+(u.online?"Online":"Offline")+"</td></tr>"; });
+  pa.innerHTML=h+"</table>";
+  window.print();
+}
+VIEWS.pengguna=function(){
+  var h=pageHead("Data Pengguna","Akun login aplikasi (khusus Admin). Pengguna berasal dari Data Guru; akun login dibuat otomatis saat data disimpan ke server.");
+  h+="<div class='toolbar'><button class='btn' id='btnAddPengguna'>+ Tambah Pengguna</button> "
+    +"<button class='btn ghost' id='btnGeneratePengguna'>Generate Semua Pengguna</button> "
+    +"<button class='btn ghost' id='btnCsvPengguna'>Unduh CSV</button> "
+    +"<button class='btn ghost' id='btnCetakPengguna'>Cetak</button></div>";
+  h+="<div class='toolbar'><input id='cariPengguna' placeholder='Cari username atau nama pengguna…' value='"+esc(DATA_PENGGUNA.cari)+"' style='flex:1;min-width:200px'/>"
+    +"<span class='small muted' id='infoPengguna'>"+(DATA_PENGGUNA.mode==="online"?"Data dari server.":"Data lokal perangkat ini — Login Terakhir dan IP belum tercatat.")+"</span></div>";
+  h+="<div class='toolbar' style='gap:.4rem'>"+tabPenggunaHTML()+"</div>";
+  h+="<div id='tblPenggunaWrap'>"+tabelPenggunaHTML()+"</div>";
+  h+="<p class='small muted'>Status Online = aktif dalam 5 menit terakhir. IP = IP aktivitas terakhir yang tercatat di server. Login Terakhir = sesi masuk terakhir di server. Pengguna tanpa akun login (mis. guru baru yang belum disinkronkan) muncul setelah tombol Generate Semua Pengguna.</p>";
+  return h;
+};
+BINDS.pengguna=function(){
+  muatDataPengguna();
+  kawatOpsiPengguna();
+  document.getElementById("btnAddPengguna").onclick=function(){ if(guardEdit()) tambahPenggunaForm(); };
+  document.getElementById("btnGeneratePengguna").onclick=function(){ if(!guardEdit()) return; generatePengguna(); };
+  document.getElementById("btnCsvPengguna").onclick=function(){ unduhCsvPengguna(); };
+  document.getElementById("btnCetakPengguna").onclick=function(){ cetakPengguna(); };
+  document.getElementById("cariPengguna").addEventListener("input",function(){ DATA_PENGGUNA.cari=this.value; gambarTabelPengguna(); });
+  document.querySelectorAll("[data-tabpengguna]").forEach(function(b){ b.onclick=function(){ DATA_PENGGUNA.tab=b.getAttribute("data-tabpengguna"); gambarTabelPengguna(); }; });
+};
+
 VIEWS.rombel=function(){
   var h=pageHead("Rombongan Belajar","Kelas 1–6 SD. Fase otomatis: Kelas 1–2 = Fase A, Kelas 3–4 = Fase B, Kelas 5–6 = Fase C.");
   h+="<div class='toolbar'><button class='btn' id='btnAddRombel'>+ Tambah Rombel</button></div>";
