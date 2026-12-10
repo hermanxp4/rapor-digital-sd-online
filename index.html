@@ -1457,7 +1457,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.16";
+var APP_VERSION="2.0.17";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2802,6 +2802,22 @@ var ALUR_PL={
      mahir:"Mengajak teman sebaya untuk meningkatkan kesehatan lingkungan rumah dan sekolah"}
   ]
 };
+/* Pemetaan kegiatan kokurikuler -> subdimensi yang dinilai, per dimensi.
+   Semester 2026/2027 Ganjil, dari tampilan e-Rapor resmi yang dipakai
+   sekolah (hanya 2 kegiatan): "Gerakan Senam Raga Ceria" menilai 1
+   subdimensi Kesehatan, "Sekolahku Bersih, Tamanku Indah" menilai 2
+   subdimensi Kesehatan. Halaman Admin Tema ditunda, jadi pemetaan ini
+   ditulis langsung di kode. Kegiatan tanpa pemetaan memakai mode lama:
+   satu subdimensi dipilih lewat dropdown Subdimensi. */
+var SUB_PER_KEGIATAN={
+  "Gerakan Senam Raga Ceria":{"Kesehatan":["Kebugaran, kesehatan fisik, dan kesehatan mental"]},
+  "Sekolahku Bersih, Tamanku Indah":{"Kesehatan":["Hidup bersih dan sehat","Kesehatan Lingkungan"]}
+};
+function subTerpetakan(keg,dim){
+  if(!keg||!dim||!SUB_PER_KEGIATAN[keg]) return null;
+  var arr=SUB_PER_KEGIATAN[keg][dim];
+  return (arr&&arr.length)? arr.slice() : null;
+}
 function getP5(siswaId){ var c=ctx(); var k=siswaId+"|"+c.tahun+"|"+c.semester; if(!S.p5[k]) S.p5[k]={dim:{},projek:"",catatan:"",koku:{}}; return S.p5[k]; }
 function getP5ro(siswaId){ var c=ctx(); return S.p5[siswaId+"|"+c.tahun+"|"+c.semester]||null; }
 function daftarKegiatanKoku(){
@@ -2826,6 +2842,7 @@ VIEWS.p5=function(){
   if(!rPilih.length) return h+catatanBukanWaliHTML();
   if(st.dimensi && DIMENSI_PL.indexOf(st.dimensi)<0) st.dimensi="";
   var subs=st.dimensi? (ALUR_PL[st.dimensi]||[]) : [];
+  var subsPeta=subTerpetakan(st.kegiatan,st.dimensi);
   if(subs.length && !subs.some(function(x){ return x.nama===st.subdimensi; })) st.subdimensi=subs[0].nama;
   if(!subs.length) st.subdimensi="";
   var kegList=daftarKegiatanKoku();
@@ -2841,22 +2858,25 @@ VIEWS.p5=function(){
   var sis=siswaSorted(S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===ctx().tahun;}));
   if(!sis.length) return h+emptyBox("Belum ada siswa di rombel ini","Tambahkan siswa lewat menu Data Peserta Didik.");
   var subAktif=subs.length? st.subdimensi : "";
+  var colsKoku=subsPeta? subsPeta : [subAktif];
   h+="<div class='card'><div class='koku-tools'>"
-    +(subs.length? "<div class='field'><label class='flabel' for='p5Sub'>Subdimensi</label><select id='p5Sub'>"+subs.map(function(x){ return "<option value='"+esc(x.nama)+"'"+(st.subdimensi===x.nama?" selected":"")+">"+esc(x.nama)+"</option>"; }).join("")+"</select></div>" : "<div class='field'></div>")
+    +((!subsPeta && subs.length)? "<div class='field'><label class='flabel' for='p5Sub'>Subdimensi</label><select id='p5Sub'>"+subs.map(function(x){ return "<option value='"+esc(x.nama)+"'"+(st.subdimensi===x.nama?" selected":"")+">"+esc(x.nama)+"</option>"; }).join("")+"</select></div>" : "<div class='field'></div>")
     +"<button class='btn alurbtn' id='btnAlur' type='button'><svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><circle cx='12' cy='12' r='9'/><path d='M12 11v5'/><path d='M12 8h.01'/></svg> Alur Perkembangan</button></div>";
   if(!st.kegiatan || !st.dimensi){
     return h+"<div class='note' style='margin:0'>Pilih <b>Kegiatan Kokurikuler</b> dan <b>Dimensi Profil Lulusan</b> di atas untuk menampilkan tabel capaian peserta didik.</div></div>";
   }
   h+="<div class='tblwrap'><table class='tbl erapor koku' id='tblKoku'><thead>"
-    +"<tr><th rowspan='2' style='width:46px'>No</th><th rowspan='2'>Nama Siswa</th><th class='grp'>Capaian Subdimensi Profil Lulusan</th></tr>"
-    +"<tr><th class='grp subname'>"+esc(subAktif||"Belum tersedia")+"</th></tr></thead><tbody>"
-    +"<tr class='applyrow'><td>#</td><td class='applylbl'>Terapkan nilai ke semua siswa &gt;&gt;</td><td><select id='p5NilaiSemua'><option value=''>Pilih Nilai Untuk Semua</option>"
-    +TINGKAT_KOKU.map(function(t){ return "<option value='"+t+"'>"+t+"</option>"; }).join("")+"</select></td></tr>";
-  sis.forEach(function(s,i){ var val=nilaiKokuOf(getP5ro(s.id),st.kegiatan,st.dimensi,subAktif);
+    +"<tr><th rowspan='2' style='width:46px'>No</th><th rowspan='2'>Nama Siswa</th><th class='grp' colspan='"+colsKoku.length+"'>Capaian Subdimensi Profil Lulusan</th></tr>"
+    +"<tr>"+colsKoku.map(function(c){ return "<th class='grp subname'>"+esc(c||"Belum tersedia")+"</th>"; }).join("")+"</tr></thead><tbody>"
+    +"<tr class='applyrow'><td>#</td><td class='applylbl'>Terapkan nilai ke semua siswa &gt;&gt;</td>"
+    +colsKoku.map(function(c){ return "<td><select class='p5NilaiSemua'"+(colsKoku.length===1?" id='p5NilaiSemua'":"")+" data-sub='"+esc(c)+"'><option value=''>Pilih Nilai Untuk Semua</option>"
+    +TINGKAT_KOKU.map(function(t){ return "<option value='"+t+"'>"+t+"</option>"; }).join("")+"</select></td>"; }).join("")+"</tr>";
+  sis.forEach(function(s,i){
     h+="<tr data-siswa='"+s.id+"'><td>"+(i+1)+"</td>"
       +"<td><b>"+esc(s.nama)+"</b><div class='nisline'>NISN :"+esc(s.nisn||"-")+"</div><div class='nisline'>NIS : "+esc(s.nis||"-")+"</div></td>"
-      +"<td><select class='p5cap' data-siswa='"+s.id+"'><option value=''>Pilih Capaian</option>"
-      +TINGKAT_KOKU.map(function(t){ return "<option value='"+t+"'"+(val===t?" selected":"")+">"+t+"</option>"; }).join("")+"</select></td></tr>"; });
+      +colsKoku.map(function(c){ var val=nilaiKokuOf(getP5ro(s.id),st.kegiatan,st.dimensi,c);
+        return "<td><select class='p5cap' data-siswa='"+s.id+"' data-sub='"+esc(c)+"'><option value=''>Pilih Capaian</option>"
+        +TINGKAT_KOKU.map(function(t){ return "<option value='"+t+"'"+(val===t?" selected":"")+">"+t+"</option>"; }).join("")+"</select></td>"; }).join("")+"</tr>"; });
   h+="</tbody></table></div>"
     +"<div class='toolbar' style='margin-top:1rem;margin-bottom:0'><button class='btn' id='btnSaveP5'>Simpan Nilai Kokurikuler</button>"
     +"<span class='small muted'>Pilihan \"Terapkan nilai ke semua siswa\" hanya mengisi tabel di layar — nilai tersimpan saat tombol Simpan ditekan.</span></div></div>";
@@ -2869,7 +2889,10 @@ BINDS.p5=function(){
   var elK=document.getElementById("p5Keg");
   if(elK) elK.onchange=function(){
     if(this.value==="__baru__"){ if(!guardEdit()){ render(); return; } kegiatanBaruModal(); return; }
-    st.kegiatan=this.value; render();
+    st.kegiatan=this.value;
+    var petaKeg=SUB_PER_KEGIATAN[st.kegiatan];
+    if(petaKeg && !(st.dimensi && petaKeg[st.dimensi])){ var dimsPeta=Object.keys(petaKeg); if(dimsPeta.length) st.dimensi=dimsPeta[0]; }
+    render();
   };
   var elD=document.getElementById("p5Dim");
   if(elD) elD.onchange=function(){ st.dimensi=this.value; var subs=ALUR_PL[st.dimensi]||[]; st.subdimensi=subs.length? subs[0].nama : ""; render(); };
@@ -2877,14 +2900,18 @@ BINDS.p5=function(){
   if(elS) elS.onchange=function(){ st.subdimensi=this.value; render(); };
   var bA=document.getElementById("btnAlur");
   if(bA) bA.onclick=function(){ tampilAlurPerkembangan(); };
-  var elAll=document.getElementById("p5NilaiSemua");
-  if(elAll) elAll.onchange=function(){ var v=this.value; if(!v) return;
-    document.querySelectorAll("select.p5cap").forEach(function(sel){ sel.value=v; }); };
+  document.querySelectorAll("select.p5NilaiSemua").forEach(function(el){
+    el.onchange=function(){ var v=this.value; if(!v) return;
+      var subA=this.getAttribute("data-sub");
+      document.querySelectorAll("select.p5cap").forEach(function(sel){ if(sel.getAttribute("data-sub")===subA) sel.value=v; }); };
+  });
   var bsp=document.getElementById("btnSaveP5"); if(!bsp) return;
   bsp.onclick=function(){
     if(!guardEdit()) return;
-    var keg=st.kegiatan, dim=st.dimensi, subs=ALUR_PL[dim]||[], sub=subs.length? st.subdimensi : "";
+    var keg=st.kegiatan, dim=st.dimensi;
     document.querySelectorAll("select.p5cap").forEach(function(sel){
+      var sub=sel.getAttribute("data-sub")||"";
+      if(!sub) return;
       var rec=getP5(sel.getAttribute("data-siswa"));
       if(!rec.koku) rec.koku={};
       if(!rec.koku[keg]) rec.koku[keg]={};
