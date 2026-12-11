@@ -1463,6 +1463,18 @@ function rombelLingkup(){
   return null;
 }
 function rombelPilihan(){ var lk=rombelLingkup(); return lk? lk : S.rombel; }
+/* Lingkup kelas untuk halaman Tujuan Pembelajaran (v2.0.22):
+   Admin/Kepsek null = semua tingkat; Wali Kelas hanya kelas rombel
+   waliannya; Guru Mapel hanya tingkat rombel ampuannya. Cermin
+   kelasWali/tpLingkup di Dashboard. */
+function kelasLingkupTP(){
+  var lk=rombelLingkup(); if(!lk) return null;
+  var set={}, list=[];
+  lk.forEach(function(r){ var k=parseInt(r.kelas,10); if(k&&!set[k]){ set[k]=1; list.push(k); } });
+  list.sort(function(a,b){ return a-b; });
+  return {set:set, list:list};
+}
+function tpDalamLingkup(t,lk){ return !lk || !!lk.set[parseInt(t.kelas,10)]; }
 /* Samakan pilihan rombel tersimpan (st.rombel) dengan daftar yang
    diizinkan peran aktif, lalu kembalikan daftarnya. */
 function validRombelPilihan(st){
@@ -1541,7 +1553,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.21";
+var APP_VERSION="2.0.22";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2532,9 +2544,14 @@ VIEWS.tp=function(){
     +mPilihTp.map(function(x){return "<option value='"+x.id+"'"+(st.mapel===x.id?" selected":"")+">"+esc(x.nama)+"</option>";}).join("")+"</select></div>";
   if(st.mode==="edit") return h+tpEditHtml(m);
   if(st.mode==="import") return h+tpImportHtml();
-  var list=S.tp.filter(function(t){ return t.mapelId===st.mapel; }).sort(function(a,b){ return (a.kelas-b.kelas)||((a.semester==="Genap"?1:0)-(b.semester==="Genap"?1:0)); });
+  var lkTp=kelasLingkupTP();
+  var list=S.tp.filter(function(t){ return t.mapelId===st.mapel && tpDalamLingkup(t,lkTp); }).sort(function(a,b){ return (a.kelas-b.kelas)||((a.semester==="Genap"?1:0)-(b.semester==="Genap"?1:0)); });
   h+="<div class='toolbar'><div class='spacer'></div><button class='btn' id='btnImportTp'>Import TP</button><button class='btn' id='btnEditTp'>Tambah/Edit TP</button></div>";
-  if(!list.length) return h+emptyBox("Belum ada TP untuk "+m.nama,"Tambahkan lewat tombol Tambah/Edit TP, atau impor dari file CSV lewat tombol Import TP.");
+  if(!list.length){
+    var sebutKelas="";
+    if(lkTp&&lkTp.list.length) sebutKelas=" Kelas "+(lkTp.list.length>1?lkTp.list.slice(0,-1).join(", ")+" dan "+lkTp.list[lkTp.list.length-1]:lkTp.list[0]);
+    return h+emptyBox("Belum ada TP untuk "+m.nama+sebutKelas,"Tambahkan lewat tombol Tambah/Edit TP, atau impor dari file CSV lewat tombol Import TP."+(lkTp?" Halaman ini hanya menampilkan TP tingkat Anda.":""));
+  }
   h+="<div class='tblwrap'><table class='tbl'><tr><th style='width:44px'>No</th><th style='width:74px'>Tingkat</th><th style='width:64px'>Fase</th><th style='width:88px'>Semester</th><th>Tujuan Pembelajaran</th><th style='width:96px'>Status</th><th style='width:64px'>Hapus</th></tr>";
   list.forEach(function(t,i){
     h+="<tr><td>"+(i+1)+"</td><td style='text-align:center'>"+t.kelas+"</td><td style='text-align:center'>"+faseOf(t.kelas)+"</td><td style='text-align:center'>"+(t.semester==="Genap"?"2":"1")+"</td><td>"+esc(t.tp)+"</td><td>"+(t.aktif===false?"Tidak Aktif":"Aktif")+"</td>"
@@ -2542,14 +2559,16 @@ VIEWS.tp=function(){
   return h+"</table></div>";
 };
 function tpEditRows(mapelId){
-  var rows=S.tp.filter(function(t){ return t.mapelId===mapelId; }).sort(function(a,b){ return (a.kelas-b.kelas)||((a.semester==="Genap"?1:0)-(b.semester==="Genap"?1:0)); })
+  var lkTp=kelasLingkupTP();
+  var rows=S.tp.filter(function(t){ return t.mapelId===mapelId && tpDalamLingkup(t,lkTp); }).sort(function(a,b){ return (a.kelas-b.kelas)||((a.semester==="Genap"?1:0)-(b.semester==="Genap"?1:0)); })
     .map(function(t){ return {id:t.id, kelas:t.kelas, semester:t.semester, tp:t.tp, aktif:t.aktif!==false, cp:t.cp||"", materi:t.materi||""}; });
-  var lastKelas=rows.length?rows[rows.length-1].kelas:4;
+  var lastKelas=lkTp&&lkTp.list.length?lkTp.list[0]:(rows.length?rows[rows.length-1].kelas:4);
   for(var i=0;i<5;i++) rows.push({id:"", kelas:lastKelas, semester:"Ganjil", tp:"", aktif:true, cp:"", materi:""});
   return rows;
 }
 function tpEditHtml(m){
   var st=viewState.tp;
+  var lkTp=kelasLingkupTP(); var opsiKelas=lkTp&&lkTp.list.length?lkTp.list:[1,2,3,4,5,6];
   if(!st.editRows) st.editRows=tpEditRows(st.mapel);
   var rows=st.editRows;
   var h="<div class='toolbar'><div><b>Tambah/Edit TP — "+esc(m.nama)+"</b><div class='small muted'>Ubah baris yang sudah ada, isi baris kosong untuk menambah TP baru, lalu tekan Simpan Data.</div></div><div class='spacer'></div>"
@@ -2557,7 +2576,7 @@ function tpEditHtml(m){
   h+="<div class='tblwrap'><table class='tbl tpedt'><tr><th style='width:40px'>No</th><th style='width:92px'>Tingkat</th><th style='width:82px'>Fase</th><th style='width:88px'>Semester</th><th>Tujuan Pembelajaran</th><th style='width:110px'>Status</th><th style='width:56px'>Hapus</th></tr>";
   rows.forEach(function(r,i){
     h+="<tr data-row='"+i+"'><td>"+(i+1)+"</td>"
-      +"<td><select data-f='kelas'>"+[1,2,3,4,5,6].map(function(k){return "<option value='"+k+"'"+(r.kelas===k?" selected":"")+">"+k+"</option>";}).join("")+"</select></td>"
+      +"<td><select data-f='kelas'>"+opsiKelas.map(function(k){return "<option value='"+k+"'"+(r.kelas===k?" selected":"")+">"+k+"</option>";}).join("")+"</select></td>"
       +"<td><select data-f='fase'>"+["A","B","C"].map(function(f){return "<option"+(faseOf(r.kelas)===f?" selected":"")+">"+f+"</option>";}).join("")+"</select></td>"
       +"<td><select data-f='semester'><option value='Ganjil'"+(r.semester==="Ganjil"?" selected":"")+">1</option><option value='Genap'"+(r.semester==="Genap"?" selected":"")+">2</option></select></td>"
       +"<td><textarea data-f='tp' rows='2'>"+esc(r.tp)+"</textarea></td>"
@@ -2578,7 +2597,8 @@ function tpSaveEdit(){
     if(r.id){ plan.upserts.push({id:r.id, kelas:r.kelas, semester:r.semester, tp:tpv, aktif:!!r.aktif}); idsInGrid[r.id]=1; }
     else plan.upserts.push({id:"", kelas:r.kelas, semester:r.semester, tp:tpv, aktif:!!r.aktif});
   });
-  S.tp.forEach(function(t){ if(t.mapelId===st.mapel && !idsInGrid[t.id]) plan.delIds.push(t.id); });
+  var lkTp=kelasLingkupTP();
+  S.tp.forEach(function(t){ if(t.mapelId===st.mapel && tpDalamLingkup(t,lkTp) && !idsInGrid[t.id]) plan.delIds.push(t.id); });
   function terapkan(){
     plan.upserts.forEach(function(u){
       if(u.id){ var rec=S.tp.find(function(x){return x.id===u.id;}); if(rec){ rec.kelas=u.kelas; rec.semester=u.semester; rec.tp=u.tp; rec.aktif=u.aktif; } }
@@ -2639,7 +2659,7 @@ function tpDoImportXlsx(file){
     if(!ws) throw new Error("sheet tidak ditemukan di file ini");
     var st=viewState.tp; var m=mapelById(st.mapel);
     if(!m){ toast("Pilih mata pelajaran terlebih dahulu.","err"); return; }
-    var masuk=0, lewati=0;
+    var masuk=0, lewati=0, luar=0, lkTp=kelasLingkupTP();
     var range=XLSX.utils.decode_range(ws["!ref"]||"A1:E3");
     for(var r=3;r<=range.e.r;r++){
       var cells={}, formula=false;
@@ -2648,15 +2668,17 @@ function tpDoImportXlsx(file){
       if(!tpv) continue;
       if(formula){ lewati++; continue; }
       var semRaw=String(cells.D&&cells.D.v!=null?cells.D.v:"").trim();
+      var kelasImp=parseInt(String(cells.B&&cells.B.v!=null?cells.B.v:"").replace(/[^0-9]/g,""),10)||4;
+      if(lkTp&&!lkTp.set[kelasImp]){ luar++; continue; }
       S.tp.push({ id:uid(), mapelId:m.id,
-        kelas:parseInt(String(cells.B&&cells.B.v!=null?cells.B.v:"").replace(/[^0-9]/g,""),10)||4,
+        kelas:kelasImp,
         semester:(/genap/i.test(semRaw)||semRaw==="2")?"Genap":"Ganjil",
         cp:"", tp:tpv, materi:"" });
       masuk++;
     }
     save();
     st.mode="list"; st.editRows=null; render();
-    toast("Impor TP selesai: "+masuk+" baris masuk untuk "+m.nama+"." +(lewati?" "+lewati+" baris dilewati (formula).":""));
+    toast("Impor TP selesai: "+masuk+" baris masuk untuk "+m.nama+"." +(lewati?" "+lewati+" baris dilewati (formula).":"")+(luar?" "+luar+" baris dilewati (di luar tingkat Anda).":""));
   }catch(e){ toast("Gagal impor TP: "+e.message,"err"); } };
   rd.readAsArrayBuffer(file);
 }
@@ -2664,16 +2686,20 @@ function tpDoImport(file){
   if(!file){ toast("Pilih file TP terlebih dahulu.","err"); return; }
   if(/\.xlsx?$/i.test(file.name||"")){ tpDoImportXlsx(file); return; }
   var rd=new FileReader();
-  rd.onload=function(){ try{ var rows=parseCSV(String(rd.result)); var masuk=0, lewati=0, mapelPertama=null;
+  rd.onload=function(){ try{ var rows=parseCSV(String(rd.result)); var masuk=0, lewati=0, luar=0, mapelPertama=null;
+    var lkTp=kelasLingkupTP(); var lkMapel=mapelLingkup(); var mapelLkIds=null;
+    if(lkMapel){ mapelLkIds={}; lkMapel.forEach(function(x){ mapelLkIds[x.id]=1; }); }
     rows.slice(1).forEach(function(r){ if(r.length<5) return;
       if(r.some(function(c){ return String(c||"").trim().charAt(0)==="="; })){ lewati++; return; }
       var m=S.mapel.find(function(x){return x.nama.toLowerCase()===String(r[0]).trim().toLowerCase();}); if(!m) return;
-      S.tp.push({ id:uid(), mapelId:m.id, kelas:parseInt(String(r[1]).replace(/[^0-9]/g,""),10)||4,
+      var kelasImp=parseInt(String(r[1]).replace(/[^0-9]/g,""),10)||4;
+      if((lkTp&&!lkTp.set[kelasImp])||(mapelLkIds&&!mapelLkIds[m.id])){ luar++; return; }
+      S.tp.push({ id:uid(), mapelId:m.id, kelas:kelasImp,
         semester:/genap/i.test(r[2])?"Genap":"Ganjil", cp:String(r[3]||"").trim(), tp:String(r[4]||"").trim(), materi:String(r[5]||"").trim() }); masuk++;
       if(!mapelPertama) mapelPertama=m.id; });
     save();
     var st=viewState.tp; st.mode="list"; if(mapelPertama) st.mapel=mapelPertama; st.editRows=null; render();
-    toast("Impor TP selesai: "+masuk+" baris masuk."+(lewati?" "+lewati+" baris dilewati (formula).":"")+" Nama mapel harus sama persis dengan daftar Mata Pelajaran.");
+    toast("Impor TP selesai: "+masuk+" baris masuk."+(lewati?" "+lewati+" baris dilewati (formula).":"")+(luar?" "+luar+" baris dilewati (di luar tingkat/mapel ampuan Anda).":"")+" Nama mapel harus sama persis dengan daftar Mata Pelajaran.");
   }catch(e){ toast("Gagal impor TP: "+e.message,"err"); } };
   rd.readAsText(file);
 }
@@ -2700,7 +2726,7 @@ BINDS.tp=function(){
       if(ev.target.getAttribute("data-f")==="kelas"){ var fs=tr.querySelector("[data-f='fase']"); if(fs) fs.value=faseOf(ev.target.value); } });
     document.querySelectorAll("[data-rm]").forEach(function(b){ b.onclick=function(){ var i=parseInt(b.getAttribute("data-rm"),10); st.editRows.splice(i,1); render(); }; });
     var bAdd=document.getElementById("btnTpAddRow");
-    if(bAdd) bAdd.onclick=function(){ var rows=st.editRows; var lk=rows.length?rows[rows.length-1].kelas:4; rows.push({id:"", kelas:lk, semester:"Ganjil", tp:"", aktif:true, cp:"", materi:""}); render(); };
+    if(bAdd) bAdd.onclick=function(){ var rows=st.editRows; var lkTp=kelasLingkupTP(); var lk=lkTp&&lkTp.list.length?lkTp.list[0]:(rows.length?rows[rows.length-1].kelas:4); rows.push({id:"", kelas:lk, semester:"Ganjil", tp:"", aktif:true, cp:"", materi:""}); render(); };
     var bSave=document.getElementById("btnTpSave");
     if(bSave) bSave.onclick=function(){ tpSaveEdit(); };
   }
