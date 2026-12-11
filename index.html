@@ -165,6 +165,26 @@
       .guidecard svg{margin-left:auto;flex:0 0 22px;opacity:.9}
       .guidecard.g1{background:linear-gradient(135deg,#EC407A,#E64A19)}
       .guidecard.g2{background:linear-gradient(135deg,#0F2D3D,#20586B)}
+      /* Peringkat Kelas di Dashboard (v2.0.23): 3 kartu peringkat
+         gaya Remedial (gradasi emas/perak/perunggu, lingkaran
+         dekoratif tembus pandang, lencana ikon buram). Kartu gradasi
+         solid di semua tema termasuk Kaca (sesuai pratinjau yang
+         disetujui Herman); panel/secbar mengikuti tema. Kartu Rekap
+         Data tidak diubah. */
+      .rankhead{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:.9rem}
+      .rankhead .rankket{margin:0}
+      .rankgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+      @media (max-width:900px){ .rankgrid{grid-template-columns:1fr} }
+      .rankcard{position:relative;overflow:hidden;color:#fff;border-radius:22px;padding:22px 24px;min-height:150px;display:flex;flex-direction:column;align-items:flex-start}
+      .rankcard::after{content:"";position:absolute;right:-34px;top:-52px;width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.13);pointer-events:none}
+      .rankcard.r1{background:radial-gradient(circle at 90% -12%,rgba(255,255,255,.30) 0 52px,rgba(255,255,255,0) 53px),radial-gradient(circle at 104% 92%,rgba(255,255,255,.20) 0 72px,rgba(255,255,255,0) 73px),radial-gradient(circle at 70% 118%,rgba(255,255,255,.14) 0 44px,rgba(255,255,255,0) 45px),linear-gradient(135deg,#B45309,#F59E0B);box-shadow:0 14px 28px -10px rgba(245,158,11,.50)}
+      .rankcard.r2{background:radial-gradient(circle at 90% -12%,rgba(255,255,255,.30) 0 52px,rgba(255,255,255,0) 53px),radial-gradient(circle at 104% 92%,rgba(255,255,255,.20) 0 72px,rgba(255,255,255,0) 73px),radial-gradient(circle at 70% 118%,rgba(255,255,255,.14) 0 44px,rgba(255,255,255,0) 45px),linear-gradient(135deg,#475569,#94A3B8);box-shadow:0 14px 28px -10px rgba(100,116,139,.50)}
+      .rankcard.r3{background:radial-gradient(circle at 90% -12%,rgba(255,255,255,.30) 0 52px,rgba(255,255,255,0) 53px),radial-gradient(circle at 104% 92%,rgba(255,255,255,.20) 0 72px,rgba(255,255,255,0) 73px),radial-gradient(circle at 70% 118%,rgba(255,255,255,.14) 0 44px,rgba(255,255,255,0) 45px),linear-gradient(135deg,#9A3412,#EA580C);box-shadow:0 14px 28px -10px rgba(234,88,12,.50)}
+      .rankbadge{position:absolute;top:18px;right:18px;z-index:1;line-height:0;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.38);border-radius:16px;padding:10px;color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+      .rankbadge svg{width:30px;height:30px}
+      .ranklbl{position:relative;z-index:1;max-width:74%;font-size:.85rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.92)}
+      .ranknama{position:relative;z-index:1;max-width:78%;font-size:1.45rem;font-weight:800;line-height:1.2;color:#fff;margin-top:8px;overflow-wrap:break-word}
+      .rankrata{position:relative;z-index:1;max-width:78%;font-size:.95rem;font-weight:600;line-height:1.35;color:rgba(255,255,255,.92);margin-top:6px}
       .progcell{display:flex;align-items:center;gap:.6rem;min-width:130px}
       .progcell .bar{flex:1}
       .progcell .pv{font-weight:700;font-size:.85rem;white-space:nowrap}
@@ -1553,7 +1573,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.22";
+var APP_VERSION="2.0.23";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -1706,6 +1726,66 @@ function kartuOnlineHTML(){
   else { var t=HADIR.pengguna.slice(0,20); isiNum=String(HADIR.jumlah); isiSub=t.map(function(p){ return p.name+" ("+labelPeranAman(p.role)+")"; }).join(", ")+(HADIR.pengguna.length>20?" (+ "+(HADIR.pengguna.length-20)+" lagi)":""); }
   return "<div class='stat' id='statOnline'><div class='stxt'><div class='slbl'>Online</div><div class='num' id='onlineJumlah'>"+esc(isiNum)+"</div><div class='sub' id='onlineDaftar'>"+esc(isiSub)+"</div></div><div class='sicon'>"+icon("<circle cx='9' cy='8' r='3.5'/><path d='M2.5 20c.6-3.4 3.2-5 6.5-5s5.9 1.6 6.5 5M16 4.6a3.5 3.5 0 0 1 0 6.8M17.5 15.3c2 .6 3.5 2 4 4.7'/>")+"</div></div>";
 }
+/* Peringkat Kelas di Dashboard (v2.0.23): tiga rata-rata nilai akhir
+   tertinggi dalam satu rombel, memakai getNilai()+nilaiAkhir() yang
+   sama seperti menu Nilai Tersimpan/Pengolahan Nilai Akhir, semester
+   + tahun ajaran aktif. Hanya siswa yang punya minimal satu nilai
+   akhir yang dihitung; rata-rata dari mapel yang sudah dinilai.
+   Seri persis diurut nama; label Peringkat 1/2/3 mengikuti urutan
+   tampil (menu Nilai Tersimpan tetap berbagi peringkat yang sama
+   untuk rata-rata seri).
+   Lingkup peran mengikuti data yang benar-benar diterima klien:
+   - Wali Kelas: rombel waliannya; server mengirim semua mapel +
+     nilai rombelnya, jadi rata-rata keseluruhan sah.
+   - Admin + Kepala Sekolah: semua data + pemilih rombel.
+   - Guru Mapel: bagian ini TIDAK ditampilkan. Server
+     (filteredState/allowedIds) hanya mengirim mapel ampuannya dan
+     nilai mapel itu saja, sehingga "rata-rata" dari layarnya hanya
+     rata-rata mapel ampuannya — menampilkan peringkat kelas dari
+     data itu akan menyesatkan. */
+function peringkatKelasHTML(){
+  if(S.role==="guru") return "";
+  var c=ctx();
+  var rombel=null, pemilih="";
+  if(S.role==="wali"){
+    var lk=rombelWaliAktif();
+    if(!lk.length) return "<div class='panel' id='panelPeringkat'><div class='secbar'>Peringkat Kelas</div>"
+      +"<p class='small muted rankket' style='margin:0'>Peringkat kelas belum dapat ditampilkan karena Anda belum tercatat sebagai wali kelas rombel mana pun. Minta Admin mengatur kolom <b>Wali Kelas Rombel</b> pada menu Data Guru; setelah diatur, peringkat rombel Anda tampil di sini.</p></div>";
+    rombel=lk[0];
+  } else {
+    if(!S.rombel.length) return "<div class='panel' id='panelPeringkat'><div class='secbar'>Peringkat Kelas</div>"
+      +"<p class='small muted rankket' style='margin:0'>Belum ada rombel. Buat rombongan belajar terlebih dahulu agar peringkat kelas dapat ditampilkan.</p></div>";
+    var st=viewState.peringkat||(viewState.peringkat={rombel:""});
+    if(!st.rombel || !S.rombel.some(function(r){ return r.id===st.rombel; })) st.rombel=S.rombel[0].id;
+    rombel=rombelById(st.rombel);
+    pemilih="<div class='field' style='margin:0;min-width:200px'><label class='flabel'>Rombongan Belajar</label><select id='rankRombel'>"
+      +S.rombel.map(function(r){ return "<option value='"+esc(r.id)+"'"+(st.rombel===r.id?" selected":"")+">"+esc(r.nama)+" — Kelas "+esc(r.kelas)+"</option>"; }).join("")
+      +"</select></div>";
+  }
+  var rows=S.siswa.filter(function(s){ return s.rombelId===rombel.id && s.tahun===c.tahun; }).map(function(s){
+    var vals=[];
+    S.mapel.forEach(function(m){ var na=nilaiAkhir(getNilai(s.id,m.id)); if(na!==null) vals.push(na); });
+    var rata=vals.length? Math.round(vals.reduce(function(a,b){ return a+b; },0)/vals.length*100)/100 : null;
+    return {nama:s.nama, rata:rata};
+  }).filter(function(r){ return r.rata!==null; });
+  rows.sort(function(a,b){ return b.rata-a.rata || String(a.nama).localeCompare(String(b.nama),"id"); });
+  var ikon=[
+    "<path d='M6 9H4.5a2.5 2.5 0 0 1 0-5H6'/><path d='M18 9h1.5a2.5 2.5 0 0 0 0-5H18'/><path d='M4 22h16'/><path d='M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22'/><path d='M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22'/><path d='M18 2H6v7a6 6 0 0 0 12 0V2Z'/>",
+    "<path d='M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15'/><path d='M11 12 5.12 2.2'/><path d='m13 12 5.88-9.8'/><path d='M8 7h8'/><circle cx='12' cy='17' r='5'/><path d='M12 18v-2h-.5'/>",
+    "<circle cx='12' cy='8' r='6'/><path d='M15.477 12.89 17 22l-5-3-5 3 1.523-9.11'/>"
+  ];
+  var h="<div class='panel' id='panelPeringkat'><div class='secbar'>Peringkat Kelas</div>"
+    +"<div class='rankhead'><p class='small muted rankket'>Tiga rata-rata tertinggi &middot; "+esc(rombel.nama)+" &middot; Semester "+esc(c.semester)+" "+esc(c.tahun)+" &middot; berdasarkan nilai akhir yang sudah masuk (peringkat dapat berubah selama nilai belum lengkap).</p>"
+    +pemilih+"</div>";
+  if(!rows.length) h+="<p class='small muted' style='margin:0'>Belum ada nilai akhir yang masuk untuk rombel "+esc(rombel.nama)+" pada Semester "+esc(c.semester)+" "+esc(c.tahun)+". Peringkat akan tampil setelah guru menginput nilai.</p>";
+  else h+="<div class='rankgrid'>"+rows.slice(0,3).map(function(r,i){
+      return "<div class='rankcard r"+(i+1)+"'><div class='rankbadge'>"+icon(ikon[i])+"</div>"
+        +"<div class='ranklbl'>Peringkat "+(i+1)+"</div>"
+        +"<div class='ranknama'>"+esc(r.nama)+"</div>"
+        +"<div class='rankrata'>Rata-rata "+fmtN(r.rata)+"</div></div>";
+    }).join("")+"</div>";
+  return h+"</div>";
+}
 VIEWS.dashboard=function(){
   var c=ctx();
   var sis=siswaPeriode();
@@ -1770,6 +1850,7 @@ VIEWS.dashboard=function(){
     +"<button class='guidecard g1' data-guide='1'><span>Panduan penggunaan aplikasi Rapor Digital SD</span>"+icon("<path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/><path d='M14 2v6h6M9 13h6M9 17h6'/>")+"</button>"
     +"<button class='guidecard g2' data-guide='2'><span>Panduan Pembelajaran dan Asesmen KM</span>"+icon("<path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/><path d='M14 2v6h6M9 13h6M9 17h6'/>")+"</button>"
     +"<p class='small muted' style='margin:0'>Ketuk kartu pertama untuk panduan langkah demi langkah memakai aplikasi ini, dan kartu kedua untuk panduan Pembelajaran dan Asesmen Kurikulum Merdeka.</p></div></div>";
+  h+=peringkatKelasHTML();
   h+="<div class='panel'><div class='secbar'>Status Kerja Guru dan Wali Kelas</div>"
     +"<p class='small' style='margin:0 0 .7rem'>Rincian Kerja Utama Guru dan Wali Kelas :</p>"
     +"<div class='tblwrap'><table class='tbl statustbl'><tr class='hdr'><th style='width:44px'>No</th><th>Jenis Kegiatan Guru dan Wali Kelas</th><th style='width:190px'>Status Pekerjaan</th><th style='width:210px'>Progress</th></tr>"
@@ -1810,6 +1891,7 @@ BINDS.dashboard=function(){
     fetch('/api/unfinalize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tahun:ctx().tahun,semester:ctx().semester,version:ONLINE.version})}).then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});}).then(function(x){if(!x.ok)throw new Error(x.d.message||x.d.error||"Gagal membuka kunci");ONLINE.version=x.d.version;ONLINE.finalized=false;render();toast("Periode berhasil dibuka kuncinya.");}).catch(function(e){toast(e.message,"err");});
   };
   var k=document.getElementById("btnKeSiswa"); if(k) k.onclick=function(){ go("siswa"); };
+  var rk=document.getElementById("rankRombel"); if(rk) rk.onchange=function(){ viewState.peringkat={rombel:this.value}; render(); };
   document.querySelectorAll("[data-guide]").forEach(function(b){ b.onclick=function(){ go(b.getAttribute("data-guide")==="2"?"panduanKM":"panduan"); }; });
 };
 
