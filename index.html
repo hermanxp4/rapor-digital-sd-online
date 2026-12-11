@@ -1573,7 +1573,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.23";
+var APP_VERSION="2.0.24";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -3930,6 +3930,75 @@ function berkasAman(s){
     .replace(/[^A-Za-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
 }
 
+/* Penulis ZIP minimal metode store (tanpa kompresi) untuk Cetak
+   Massal (Per Siswa) v2.0.24: JSZip tidak terbundel di aplikasi dan
+   PDF jsPDF sudah terkompresi di dalamnya, jadi entri disimpan apa
+   adanya. CRC32 + local file header + central directory, nama entri
+   UTF-8 (flag 0x0800) supaya nama siswa beraksen tidak rusak. Tanpa
+   pustaka luar, tanpa jaringan. */
+var TABEL_CRC32=null;
+function crc32Zip(data){
+  if(!TABEL_CRC32){
+    TABEL_CRC32=[];
+    for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); TABEL_CRC32[n]=c>>>0; }
+  }
+  var crc=0xFFFFFFFF;
+  for(var i=0;i<data.length;i++) crc=TABEL_CRC32[(crc^data[i])&0xFF]^(crc>>>8);
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function buatZipStore(entri){
+  var enc=new TextEncoder();
+  var kini=new Date();
+  var th=Math.max(1980,kini.getFullYear());
+  var tglDos=((th-1980)<<9)|((kini.getMonth()+1)<<5)|kini.getDate();
+  var jamDos=(kini.getHours()<<11)|(kini.getMinutes()<<5)|Math.floor(kini.getSeconds()/2);
+  var potongan=[], pusat=[], offset=0;
+  entri.forEach(function(e){
+    var nama=enc.encode(e.nama), data=e.data, crc=crc32Zip(data);
+    var lokal=new DataView(new ArrayBuffer(30));
+    lokal.setUint32(0,0x04034b50,true); lokal.setUint16(4,20,true);
+    lokal.setUint16(6,0x0800,true); lokal.setUint16(8,0,true);
+    lokal.setUint16(10,jamDos,true); lokal.setUint16(12,tglDos,true);
+    lokal.setUint32(14,crc,true); lokal.setUint32(18,data.length,true);
+    lokal.setUint32(22,data.length,true); lokal.setUint16(26,nama.length,true);
+    lokal.setUint16(28,0,true);
+    potongan.push(new Uint8Array(lokal.buffer),nama,data);
+    var tengah=new DataView(new ArrayBuffer(46));
+    tengah.setUint32(0,0x02014b50,true); tengah.setUint16(4,20,true);
+    tengah.setUint16(6,20,true); tengah.setUint16(8,0x0800,true);
+    tengah.setUint16(10,0,true); tengah.setUint16(12,jamDos,true);
+    tengah.setUint16(14,tglDos,true); tengah.setUint32(16,crc,true);
+    tengah.setUint32(20,data.length,true); tengah.setUint32(24,data.length,true);
+    tengah.setUint16(28,nama.length,true);
+    tengah.setUint32(42,offset,true);
+    pusat.push(new Uint8Array(tengah.buffer),nama);
+    offset+=30+nama.length+data.length;
+  });
+  var ukuranPusat=pusat.reduce(function(a,p){return a+p.length;},0);
+  var akhir=new DataView(new ArrayBuffer(22));
+  akhir.setUint32(0,0x06054b50,true);
+  akhir.setUint16(8,entri.length,true); akhir.setUint16(10,entri.length,true);
+  akhir.setUint32(12,ukuranPusat,true); akhir.setUint32(16,offset,true);
+  var semua=potongan.concat(pusat,[new Uint8Array(akhir.buffer)]);
+  var total=semua.reduce(function(a,p){return a+p.length;},0);
+  var hasil=new Uint8Array(total), pos=0;
+  semua.forEach(function(p){ hasil.set(p,pos); pos+=p.length; });
+  return hasil;
+}
+/* Nama berkas rapor per siswa: "<Nama Siswa> <Kelas>.pdf" persis
+   format yang diminta (mis. "AZALEA ALBINA KHAIRA Kelas 4B.pdf").
+   Hanya karakter terlarang nama berkas (/ \ : * ? " < > | dan
+   karakter kontrol) yang dibuang; nama siswa selain itu apa adanya,
+   termasuk aksen (nama entri ZIP memakai UTF-8). */
+function namaBerkasRaporSiswa(nama,kelasLabel){
+  function bersih(s){
+    return String(s==null?"":s).replace(/[\/\\:*?"<>|\u0000-\u001f\u007f]/g," ")
+      .replace(/\s+/g," ").replace(/^[\s.]+|[\s.]+$/g,"");
+  }
+  var n=bersih(nama)||"Siswa", k=bersih(kelasLabel);
+  return n+(k?" "+k:"")+".pdf";
+}
+
 function unduhRaporPDF(dataList, namaFile, btn, opts){
   opts=opts||{};
   var labelAsli=btn? btn.textContent : "";
@@ -4169,7 +4238,8 @@ function unduhRaporPDF(dataList, namaFile, btn, opts){
         if(idxCetak<dataList.length){ setTimeout(langkahCetak, 0); return; }
       }
       sibuk(false);
-      if(pdf){ pdf.save(namaFile); toast("File PDF rapor terunduh: "+namaFile); }
+      if(pdf && opts.keBlob){ opts.keBlob(pdf.output("blob")); }
+      else if(pdf){ pdf.save(namaFile); toast("File PDF rapor terunduh: "+namaFile); }
       if(opts.selesai) opts.selesai(dataList.length);
     }catch(err){ gagalCetak(err); }
   }
@@ -4220,7 +4290,7 @@ function hapusContohRapor(){
 }
 VIEWS.cetak=function(){
   var st=viewState.cetak||(viewState.cetak={rombel:"",siswa:""});
-  var h=pageHead("Cetak Rapor","Format rapor resmi A4 mengikuti rapor SDN 1 Sungai Danau: kop identitas dan footer di setiap halaman, judul LAPORAN HASIL BELAJAR, tabel nilai kelompok Wajib dan Pilihan, kokurikuler, ekstrakurikuler, ketidakhadiran dan catatan wali kelas, keterangan kenaikan kelas (semester genap), lalu halaman penutup berisi tanggapan orang tua dan tanda tangan tiga kolom. Kelas 5 dicetak tepat 2 halaman (halaman 2 memuat sisa tabel, kokurikuler, ekstrakurikuler, ketidakhadiran, catatan, kenaikan kelas, tanggapan, dan tanda tangan); kelas lain 3 halaman. Unduh sebagai file PDF A4 yang rapi — siap dibagikan atau dicetak; pembuatan PDF memakai pustaka yang sudah tertanam di dalam aplikasi, jadi tidak memerlukan koneksi internet. Tombol Cetak Massal (Satu PDF) menggabungkan rapor seluruh peserta didik dalam rombel terpilih menjadi satu file PDF — tiap rapor mulai di halaman baru dengan isi yang sama persis seperti unduhan per siswa.");
+  var h=pageHead("Cetak Rapor","Format rapor resmi A4 mengikuti rapor SDN 1 Sungai Danau: kop identitas dan footer di setiap halaman, judul LAPORAN HASIL BELAJAR, tabel nilai kelompok Wajib dan Pilihan, kokurikuler, ekstrakurikuler, ketidakhadiran dan catatan wali kelas, keterangan kenaikan kelas (semester genap), lalu halaman penutup berisi tanggapan orang tua dan tanda tangan tiga kolom. Kelas 5 dicetak tepat 2 halaman (halaman 2 memuat sisa tabel, kokurikuler, ekstrakurikuler, ketidakhadiran, catatan, kenaikan kelas, tanggapan, dan tanda tangan); kelas lain 3 halaman. Unduh sebagai file PDF A4 yang rapi — siap dibagikan atau dicetak; pembuatan PDF memakai pustaka yang sudah tertanam di dalam aplikasi, jadi tidak memerlukan koneksi internet. Tombol Cetak Massal (Satu PDF) menggabungkan rapor seluruh peserta didik dalam rombel terpilih menjadi satu file PDF — tiap rapor mulai di halaman baru dengan isi yang sama persis seperti unduhan per siswa. Tombol Cetak Massal (Per Siswa) membuat satu file PDF untuk tiap peserta didik dalam rombel terpilih, bernama '<Nama Siswa> <Kelas>.pdf' (misalnya 'AZALEA ALBINA KHAIRA Kelas 4B.pdf'), dan semuanya diunduh sekaligus dalam satu berkas ZIP.");
   if(!S.rombel.length) return h+emptyBox("Belum ada rombel","Buat rombongan belajar dan isi nilai terlebih dahulu.");
   var rPilihCk=validRombelPilihan(st);
   if(!rPilihCk.length) return h+catatanBukanWaliHTML();
@@ -4231,6 +4301,7 @@ VIEWS.cetak=function(){
     +"<div class='spacer'></div>"
     +"<button class='btn' id='btnPrintOne'>Unduh Rapor Ini (PDF)</button>"
     +"<button class='btn ghost' id='btnPrintAll'>Cetak Massal (Satu PDF)</button>"
+    +"<button class='btn ghost' id='btnPrintPerSiswa'>Cetak Massal (Per Siswa)</button>"
     +"<button class='btn ghost' id='btnArsipkan'>Simpan ke Arsip</button></div>"
     +"<div class='note small' id='ckProgress' style='display:none'></div>";
   if(!sis.length) return h+emptyBox("Belum ada siswa di rombel ini","Tambahkan siswa lewat menu Data Peserta Didik.");
@@ -4271,6 +4342,75 @@ BINDS.cetak=function(){
       selesai:function(total){ tampilProg("Selesai: <b>"+total+" rapor dalam 1 PDF</b> terunduh sebagai <b>"+esc(namaFile)+"</b>."); },
       gagal:function(){ tampilProg("Pembuatan PDF massal gagal. Silakan coba lagi."); }
     });
+  };
+  /* CETAK MASSAL (PER SISWA) v2.0.24: satu PDF tersendiri untuk
+     SETIAP siswa rombel terpilih (pemilih rombel + pelingkupan wali
+     sama seperti Cetak Massal Satu PDF, urutan siswa yang sama),
+     isi dibangun raporData()+unduhRaporPDF() yang sama persis dengan
+     cetak tunggal. Nama berkas "<Nama Siswa> <Kelas>.pdf"; nama yang
+     sama persis dalam satu rombel diberi akhiran " (2)", " (3)", ...
+     supaya tidak tertimpa saat ZIP dibuka. Semua PDF diunduh
+     sekaligus dalam SATU berkas ZIP (unduhan terpisah berkali-kali
+     diblokir/ditanyakan Chrome dan berkasnya berserakan); nama ZIP
+     ASCII aman lewat berkasAman(). */
+  var bps=document.getElementById("btnPrintPerSiswa");
+  if(bps) bps.onclick=function(){
+    var sis=siswaSorted(S.siswa.filter(function(s){return s.rombelId===viewState.cetak.rombel && s.tahun===ctx().tahun;}));
+    if(!sis.length){ toast("Belum ada siswa di rombel ini.","err"); return; }
+    if(!window.jspdf || !window.jspdf.jsPDF){
+      toast("Pustaka PDF belum termuat — muat ulang halaman, lalu coba lagi.","err");
+      return;
+    }
+    var r=rombelById(viewState.cetak.rombel);
+    var prog=document.getElementById("ckProgress");
+    function tampilProg(html){ if(prog){ prog.style.display=""; prog.innerHTML=html; } }
+    var namaZip=berkasAman("rapor-per-siswa-"+(r?r.nama:"rombel")+"-"+ctx().semester+"-"+ctx().tahun)+".zip";
+    var kelasLbl=kelasLabelOf(r);
+    var terpakai={}, entri=[], idx=0;
+    var tombolLain=[bp1,bpa,document.getElementById("btnArsipkan")].filter(Boolean);
+    var labelAsli=bps.textContent;
+    function kunci(on){
+      bps.disabled=on;
+      tombolLain.forEach(function(b){ b.disabled=on; });
+      if(!on) bps.textContent=labelAsli;
+    }
+    function gagal(){
+      kunci(false);
+      tampilProg("Pembuatan rapor per siswa gagal. Silakan coba lagi.");
+    }
+    function langkah(){
+      if(idx>=sis.length){
+        try{ downloadFile(namaZip, buatZipStore(entri), "application/zip"); }
+        catch(err){ gagal(); return; }
+        kunci(false);
+        tampilProg("Selesai: <b>"+entri.length+" rapor per siswa dalam 1 ZIP</b> terunduh sebagai <b>"+esc(namaZip)+"</b>.");
+        toast("File ZIP rapor per siswa terunduh: "+namaZip);
+        return;
+      }
+      var s=sis[idx];
+      tampilProg("Membuat rapor <b>"+(idx+1)+" dari "+sis.length+"</b>&hellip;");
+      bps.textContent="Membuat rapor "+(idx+1)+" dari "+sis.length+"…";
+      var nama=namaBerkasRaporSiswa(s.nama,kelasLbl);
+      var kunciNama=nama.toLowerCase(), no=2;
+      while(terpakai[kunciNama]){
+        nama=namaBerkasRaporSiswa(s.nama,kelasLbl).replace(/\.pdf$/i," ("+no+").pdf");
+        kunciNama=nama.toLowerCase(); no++;
+      }
+      terpakai[kunciNama]=true;
+      unduhRaporPDF([raporData(s)], nama, null, {
+        keBlob:function(blob){
+          blob.arrayBuffer().then(function(buf){
+            entri.push({nama:nama, data:new Uint8Array(buf)});
+            idx++;
+            setTimeout(langkah,0);
+          }).catch(gagal);
+        },
+        gagal:gagal
+      });
+    }
+    kunci(true);
+    tampilProg("Menyiapkan Cetak Massal (Per Siswa) untuk <b>"+sis.length+" siswa</b>&hellip;");
+    langkah();
   };
   document.getElementById("btnArsipkan").onclick=function(){
     if(!guardEdit()) return;
