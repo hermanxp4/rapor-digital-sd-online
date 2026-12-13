@@ -1573,7 +1573,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.24";
+var APP_VERSION="2.0.25";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2474,6 +2474,11 @@ function siswaForm(s, allowedRombel){
 BINDS.siswa=function(){
   var st=viewState.siswa;
   if(!document.getElementById("swQ")) return;
+  /* Lingkup rombel untuk formulir tambah/edit siswa, sama seperti
+     di VIEWS.siswa. Tanpa baris ini handler Edit/Tambah melempar
+     ReferenceError "lkR is not defined" dan formulir tidak
+     pernah terbuka (bug lama sejak v2.0, diperbaiki v2.0.25). */
+  var lkR=rombelLingkup();
   document.getElementById("swQ").addEventListener("input",function(){ st.q=this.value; var pos=this.selectionStart; render(); var el=document.getElementById("swQ"); el.focus(); el.setSelectionRange(pos,pos); });
   document.getElementById("swRombel").addEventListener("change",function(){ st.rombel=this.value; render(); });
   var bAddS=document.getElementById("btnAddSiswa"); if(bAddS) bAddS.onclick=function(){ if(guardEdit()) siswaForm(null, lkR||S.rombel); };
