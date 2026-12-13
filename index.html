@@ -1698,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.27";
+var APP_VERSION="2.0.28";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2616,7 +2616,7 @@ BINDS.siswa=function(){
       S.nilai=S.nilai.filter(function(n){return n.siswaId!==s.id;});
       S.kehadiran=S.kehadiran.filter(function(k){return k.siswaId!==s.id;});
       S.ekskul=S.ekskul.filter(function(e){return e.siswaId!==s.id;});
-      delete S.catatan[s.id]; delete S.p5[s.id];
+      delete S.catatan[s.id]; Object.keys(S.p5).forEach(function(k){ if(String(k).split("|")[0]===s.id) delete S.p5[k]; });
       save(); render(); toast("Siswa dihapus."); }); }; });
   document.getElementById("btnExportSiswa").onclick=function(){
     var rows=[["NIS","NISN","Nama","JK","Tempat Lahir","Tanggal Lahir","Agama","Rombel","Kelas","Fase","Orang Tua","Alamat"]];
@@ -3381,6 +3381,9 @@ function daftarKegiatanKoku(){
     var p=S.p5[k]; var nm=(p&&p.projek)? String(p.projek).trim() : "";
     if(nm && !set[nm]){ set[nm]=1; out.push(nm); }
   });
+  Object.keys(SUB_PER_KEGIATAN).forEach(function(nm){
+    if(!set[nm]){ set[nm]=1; out.push(nm); }
+  });
   return out.sort(function(a,b){ return a.localeCompare(b,"id"); });
 }function nilaiKokuOf(ro,keg,dim,sub){
   if(!ro||!ro.koku||!keg||!dim) return "";
@@ -3460,7 +3463,7 @@ BINDS.p5=function(){
       document.querySelectorAll("select.p5cap").forEach(function(sel){ if(sel.getAttribute("data-sub")===subA) sel.value=v; }); };
   });
   var bsp=document.getElementById("btnSaveP5"); if(!bsp) return;
-  bsp.onclick=function(){
+  bsp.onclick=async function(){
     if(!guardEdit()) return;
     var keg=st.kegiatan, dim=st.dimensi;
     document.querySelectorAll("select.p5cap").forEach(function(sel){
@@ -3473,7 +3476,14 @@ BINDS.p5=function(){
       if(sel.value) rec.koku[keg][dim][sub]=sel.value; else delete rec.koku[keg][dim][sub];
       if(keg) rec.projek=keg;
     });
-    save(); toast("Nilai kokurikuler tersimpan.");
+    /* Simpan jujur (v2.0.28): toast sukses hanya bila server
+       menerima, seperti formulir siswa v2.0.27. Gagal berarti
+       pesan galat sudah tampil dan nilai tetap di tabel. */
+    bsp.disabled=true;
+    var tersimpan=await save();
+    bsp.disabled=false;
+    if(!tersimpan) return;
+    toast("Nilai kokurikuler tersimpan.");
   };
 }
 

@@ -42,7 +42,7 @@ function jwtPayload(token) { try{const p=token.split('.');if(p.length!==3||!proc
 function gatewayUser(req) { const c=cookies(req),t=c.webdev_app_session||c.app_session_id;if(!t)return null;const p=jwtPayload(t);if(!p)return null;return {openId:String(p.openId||p.sub||p.userId||p.uid||''),name:String(p.name||p.userName||p.displayName||'Pengguna Manus'),email:String(p.email||'')}; }
 async function ensurePlatformUser(req,res) { const i=gatewayUser(req);if(!i||!i.openId)return null;let [r]=await pool.query('SELECT * FROM app_users WHERE open_id=?',[i.openId]);const allow=(process.env.MANUS_ADMIN_OPENIDS||'').split(',').map(x=>x.trim()).filter(Boolean);const platRole=(!allow.length||allow.includes(i.openId))?'admin':'pending';if(!r.length){await pool.query('INSERT INTO app_users(id,username,display_name,email,open_id,role,auth_type) VALUES(?,?,?,?,?,?,?)',[uid('usr_'),'manus:'+i.openId.slice(0,120),i.name,i.email||null,i.openId,platRole,'manus']);[r]=await pool.query('SELECT * FROM app_users WHERE open_id=?',[i.openId]);}await createSession(res,req,r[0]);return r[0]; }
 function allowedIds(state,u) { const g=(state.guru||[]).find(x=>x.id===u.guru_id),students=(state.siswa||[]).filter(s=>s.tahun===state.settings?.tahun);if(u.role==='wali')return{guru:g,students:students.filter(s=>g&&s.rombelId===g.waliRombel),mapels:state.mapel||[],rombel:(state.rombel||[]).filter(r=>g&&r.id===g.waliRombel)};if(u.role==='guru'){const rawM=String(g&&g.mapel||'').trim(),exactM=(state.mapel||[]).some(m=>String(m.nama||'').trim().toLowerCase()===rawM.toLowerCase()),names=new Set(exactM?[rawM.toLowerCase()]:rawM.split(/[,;]/).map(x=>x.trim().toLowerCase()).filter(Boolean)),mapels=(state.mapel||[]).filter(m=>names.has(String(m.nama||'').trim().toLowerCase())),ids=new Set(Array.isArray(g&&g.ampuRombel)?g.ampuRombel:[]);return{guru:g,students:students.filter(s=>ids.has(s.rombelId)),mapels,rombel:(state.rombel||[]).filter(r=>ids.has(r.id))};}return{guru:g,students,mapels:state.mapel||[],rombel:state.rombel||[]}; }
-function filteredState(full,u) { const s=clone(full);s.session=null;s.role=u.role;(s.guru||[]).forEach(function(g){if(!u.guru_id||g.id!==u.guru_id){delete g.pwHash;delete g.salt;}});const a=allowedIds(s,u);if(u.role==='admin'||u.role==='kepsek')return s;const sid=new Set(a.students.map(x=>x.id)),mid=new Set(a.mapels.map(x=>x.id)),kls=new Set((a.rombel||[]).map(r=>parseInt(r.kelas,10)));s.guru=a.guru?[a.guru]:[];s.rombel=a.rombel;s.siswa=(s.siswa||[]).filter(x=>sid.has(x.id));s.mapel=a.mapels;s.nilai=(s.nilai||[]).filter(x=>sid.has(x.siswaId)&&mid.has(x.mapelId));s.tp=(s.tp||[]).filter(x=>mid.has(x.mapelId)&&kls.has(parseInt(x.kelas,10)));s.kehadiran=(s.kehadiran||[]).filter(x=>sid.has(x.siswaId));s.ekskul=(s.ekskul||[]).filter(x=>sid.has(x.siswaId));s.arsip=(s.arsip||[]).filter(x=>sid.has(x.siswaId));const cat={};sid.forEach(id=>{if(s.catatan&&s.catatan[id])cat[id]=s.catatan[id];});s.catatan=cat;const p5={};sid.forEach(id=>{if(s.p5&&s.p5[id])p5[id]=s.p5[id];});s.p5=p5;const ket={};Object.keys(s.ketercapaian||{}).forEach(k=>{const p=String(k).split('|');if(sid.has(p[0])&&(u.role==='wali'||mid.has(p[1])))ket[k]=s.ketercapaian[k];});s.ketercapaian=ket;return s; }
+function filteredState(full,u) { const s=clone(full);s.session=null;s.role=u.role;(s.guru||[]).forEach(function(g){if(!u.guru_id||g.id!==u.guru_id){delete g.pwHash;delete g.salt;}});const a=allowedIds(s,u);if(u.role==='admin'||u.role==='kepsek')return s;const sid=new Set(a.students.map(x=>x.id)),mid=new Set(a.mapels.map(x=>x.id)),kls=new Set((a.rombel||[]).map(r=>parseInt(r.kelas,10)));s.guru=a.guru?[a.guru]:[];s.rombel=a.rombel;s.siswa=(s.siswa||[]).filter(x=>sid.has(x.id));s.mapel=a.mapels;s.nilai=(s.nilai||[]).filter(x=>sid.has(x.siswaId)&&mid.has(x.mapelId));s.tp=(s.tp||[]).filter(x=>mid.has(x.mapelId)&&kls.has(parseInt(x.kelas,10)));s.kehadiran=(s.kehadiran||[]).filter(x=>sid.has(x.siswaId));s.ekskul=(s.ekskul||[]).filter(x=>sid.has(x.siswaId));s.arsip=(s.arsip||[]).filter(x=>sid.has(x.siswaId));const cat={};sid.forEach(id=>{if(s.catatan&&s.catatan[id])cat[id]=s.catatan[id];});s.catatan=cat;const p5={};Object.keys(s.p5||{}).forEach(k=>{if(sid.has(String(k).split('|')[0]))p5[k]=s.p5[k];});s.p5=p5;const ket={};Object.keys(s.ketercapaian||{}).forEach(k=>{const p=String(k).split('|');if(sid.has(p[0])&&(u.role==='wali'||mid.has(p[1])))ket[k]=s.ketercapaian[k];});s.ketercapaian=ket;return s; }
 function periodKey(s){return String(s.settings?.tahun||'')+'|'+String(s.settings?.semester||'');}
 function isFinalized(s){return !!(s.finalisasi&&s.finalisasi[periodKey(s)]&&s.finalisasi[periodKey(s)].locked);}
 function keyOf(x){return x.key||[x.siswaId,x.mapelId,x.tahun,x.semester].join('|');}
@@ -64,10 +64,24 @@ function mergeScoped(cur,next,u){
     for(const k of Object.keys(ket)) if(ketOk(k)&&!(k in masuk)) delete ket[k];
     out.ketercapaian=ket;
   }
+  /* Kokurikuler/P5 (v2.0.28): kunci record p5 di klien
+     "siswaId|tahun|semester" (getP5), bukan siswaId polos.
+     Penggabungan lama mencari p5[siswaId] sehingga nilai
+     kokurikuler wali selalu dibuang server walau dijawab 200,
+     dan filteredState tidak pernah mengirimnya kembali —
+     hilang setelah masuk kembali. Gabung per kunci komposit
+     milik siswa dalam lingkup pengirim (wali rombelnya, guru
+     ampuannya); record siswa lain tidak disentuh. */
+  function gabungP5(){
+    const p5=clone(out.p5||{}),masuk=next.p5||{};
+    for(const k of Object.keys(masuk)) if(sid.has(String(k).split('|')[0])) p5[k]=masuk[k];
+    out.p5=p5;
+  }
   if(u.role==='guru'){
     out.nilai=mergeByKey(out.nilai,next.nilai,keyOf,valueOk);
     out.tp=mergeByKey(out.tp,next.tp,x=>x.id||JSON.stringify(x),tpOk);
     gabungKetercapaian();
+    gabungP5();
   }
   if(u.role==='wali'){
     out.tp=mergeByKey(out.tp,next.tp,x=>x.id||JSON.stringify(x),tpOk);
@@ -76,9 +90,7 @@ function mergeScoped(cur,next,u){
     const cat=clone(out.catatan||{});
     for(const id of sid) if(next.catatan&&next.catatan[id]) cat[id]=next.catatan[id];
     out.catatan=cat;
-    const p5=clone(out.p5||{});
-    for(const id of sid) if(next.p5&&next.p5[id]) p5[id]=next.p5[id];
-    out.p5=p5;
+    gabungP5();
     /* Nilai, arsip, dan data siswa rombel wali (v2.0.27): dulu tidak
        digabung, jadi ubah Agama/ortu/dll, Tambah Siswa, Hapus Siswa,
        dan Input Nilai oleh wali kelas dibuang server walau dijawab
@@ -99,7 +111,8 @@ function mergeScoped(cur,next,u){
       out.kehadiran=(out.kehadiran||[]).filter(x=>!del.has(x.siswaId));
       out.ekskul=(out.ekskul||[]).filter(x=>!del.has(x.siswaId));
       out.arsip=(out.arsip||[]).filter(x=>!del.has(x.siswaId));
-      for(const id of del){ if(out.catatan)delete out.catatan[id]; if(out.p5)delete out.p5[id]; }
+      for(const id of del){ if(out.catatan)delete out.catatan[id]; }
+      if(out.p5) for(const k of Object.keys(out.p5)) if(del.has(String(k).split('|')[0])) delete out.p5[k];
       if(out.ketercapaian) for(const k of Object.keys(out.ketercapaian)) if(del.has(String(k).split('|')[0])) delete out.ketercapaian[k];
     }
   }
