@@ -917,7 +917,7 @@ function migrasiNamaRombel(){
   return berubah;
 }
 var S;
-var ONLINE={server:false,configured:false,authenticated:false,version:0,finalized:false,saving:false,pending:false,conflict:false};
+var ONLINE={server:false,configured:false,authenticated:false,version:0,finalized:false,saving:false,pending:false,conflict:false,base:null};
 /* ---------- Kehadiran pengguna online (v2.0.18) ----------
    HADIR menyimpan hasil terakhir daftar pengguna online untuk
    kartu "Online" di Dashboard Admin. mode: "offline" (belum ada
@@ -984,17 +984,142 @@ async function onlineHydrate(){
   var me=await onlineJson('/api/auth/me');
   if(!me.ok||!me.data.user)return false;
   var sr=await onlineJson('/api/state');if(!sr.ok)return false;
-  S=sr.data.state;S.session={guruId:sr.data.user.guruId||"",masukPada:new Date().toISOString()};S.role=sr.data.user.role||"admin";ONLINE.authenticated=true;ONLINE.configured=true;ONLINE.version=Number(sr.data.version||1);ONLINE.finalized=!!sr.data.finalized;if(sr.data.user.role==="admin"||sr.data.user.role==="kepsek")saveLocal();HADIR.mode="online";mulaiDenyut();return true;
+  S=sr.data.state;S.session={guruId:sr.data.user.guruId||"",masukPada:new Date().toISOString()};S.role=sr.data.user.role||"admin";ONLINE.authenticated=true;ONLINE.configured=true;ONLINE.version=Number(sr.data.version||1);ONLINE.finalized=!!sr.data.finalized;ONLINE.base=onlineStatePayload();if(sr.data.user.role==="admin"||sr.data.user.role==="kepsek")saveLocal();HADIR.mode="online";mulaiDenyut();return true;
 }
 async function onlineLogin(username,password){
   if(!ONLINE.server||!ONLINE.configured)return{ok:false,status:0,data:{error:"Server online belum siap."}};
   var r=await onlineJson('/api/auth/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,password:password})});if(!r.ok)return r;
   var sr=await onlineJson('/api/state');if(!sr.ok)return{ok:false,status:sr.status,data:{error:'State server tidak dapat dimuat.'}};
-  S=sr.data.state;S.session={guruId:r.data.user.guruId||"",masukPada:new Date().toISOString()};S.role=r.data.user.role||"admin";ONLINE.authenticated=true;ONLINE.version=Number(sr.data.version||1);ONLINE.finalized=!!sr.data.finalized;if(r.data.user.role==="admin"||r.data.user.role==="kepsek")saveLocal();HADIR.mode="online";mulaiDenyut();return{ok:true,data:r.data};
+  S=sr.data.state;S.session={guruId:r.data.user.guruId||"",masukPada:new Date().toISOString()};S.role=r.data.user.role||"admin";ONLINE.authenticated=true;ONLINE.version=Number(sr.data.version||1);ONLINE.finalized=!!sr.data.finalized;ONLINE.base=onlineStatePayload();if(r.data.user.role==="admin"||r.data.user.role==="kepsek")saveLocal();HADIR.mode="online";mulaiDenyut();return{ok:true,data:r.data};
 }
-async function onlineSave(){
-  if(!ONLINE.authenticated||ONLINE.conflict)return;if(ONLINE.saving){ONLINE.pending=true;return;}ONLINE.saving=true;
-  try{var r=await onlineJson('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:ONLINE.version,state:onlineStatePayload()})});if(r.ok)ONLINE.version=Number(r.data.version||ONLINE.version);else if(r.status===409){ONLINE.conflict=true;toast("Data berubah di server oleh pengguna lain. Muat ulang halaman sebelum melanjutkan agar data tidak saling menimpa.","err");}else if(r.status===423){ONLINE.finalized=true;await onlineHydrate();toast("Periode sudah difinalisasi dan dikunci. Perubahan tidak disimpan.","err");}else if(r.status===401){ONLINE.authenticated=false;toast("Sesi online berakhir. Silakan masuk kembali.","err");}}catch(e){toast("Sinkronisasi server gagal: "+e.message,"err");}finally{ONLINE.saving=false;if(ONLINE.pending&&!ONLINE.conflict){ONLINE.pending=false;onlineSave();}}
+/* Gabung tiga arah saat simpan bentrok versi (v2.0.27).
+   Dulu: pengguna lain menyimpan duluan -> versi tab ini basi ->
+   server menolak 409 -> perubahan hilang diam-diam (toast sukses
+   sudah tampil) dan ONLINE.conflict memblokir semua simpan
+   berikutnya di tab itu. Sekarang: ambil state segar dari server,
+   terapkan hanya perubahan lokal sejak sinkron terakhir
+   (ONLINE.base) ke state segar itu, lalu simpan ulang. Rekaman
+   yang diubah dua pihak sekaligus: yang lokal menang per rekaman;
+   penghapusan lokal hanya berlaku bila rekaman di server belum
+   diubah pengguna lain. */
+function kunciRekam(koleksi,x){
+  if(koleksi==="nilai"||koleksi==="kehadiran") return x.key||[x.siswaId,x.mapelId,x.tahun,x.semester].join("|");
+  return x.id||JSON.stringify(x);
+}
+function gabungKoleksi(koleksi,base,lokal,segar){
+  var hasil=(segar||[]).slice();
+  var idxBase={}, idxSegar={};
+  (base||[]).forEach(function(x){ idxBase[kunciRekam(koleksi,x)]=x; });
+  hasil.forEach(function(x,i){ idxSegar[kunciRekam(koleksi,x)]=i; });
+  var adaLokal={};
+  (lokal||[]).forEach(function(x){
+    var k=kunciRekam(koleksi,x); adaLokal[k]=1;
+    var b=idxBase[k];
+    if(!b || JSON.stringify(b)!==JSON.stringify(x)){
+      var rekam=x;
+      /* Kata sandi guru yang diganti pengguna lain jangan tertimpa
+         salinan lama hanya karena kolom lain rekaman itu diedit. */
+      if(koleksi==="guru" && idxSegar[k]!==undefined && b
+         && x.pwHash===b.pwHash && x.salt===b.salt){
+        rekam=JSON.parse(JSON.stringify(x));
+        rekam.pwHash=hasil[idxSegar[k]].pwHash;
+        rekam.salt=hasil[idxSegar[k]].salt;
+      }
+      if(idxSegar[k]!==undefined) hasil[idxSegar[k]]=rekam;
+      else { idxSegar[k]=hasil.length; hasil.push(rekam); }
+    }
+  });
+  Object.keys(idxBase).forEach(function(k){
+    if(adaLokal[k]) return;
+    var i=idxSegar[k];
+    if(i!==undefined && JSON.stringify(hasil[i])===JSON.stringify(idxBase[k])) hasil[i]=null;
+  });
+  return hasil.filter(function(x){ return x!==null; });
+}
+function gabungPeta(base,lokal,segar){
+  var hasil=JSON.parse(JSON.stringify(segar||{}));
+  base=base||{}; lokal=lokal||{};
+  Object.keys(lokal).forEach(function(k){
+    if(JSON.stringify(base[k])!==JSON.stringify(lokal[k])) hasil[k]=lokal[k];
+  });
+  Object.keys(base).forEach(function(k){
+    if(!(k in lokal) && JSON.stringify(hasil[k])===JSON.stringify(base[k])) delete hasil[k];
+  });
+  return hasil;
+}
+function gabungTigaArah(base,lokal,segar){
+  var hasil=JSON.parse(JSON.stringify(segar||{}));
+  ["siswa","guru","rombel","mapel","nilai","tp","kehadiran","ekskul","arsip"].forEach(function(k){
+    hasil[k]=gabungKoleksi(k,base?base[k]:[],lokal[k],hasil[k]);
+  });
+  ["catatan","p5","ketercapaian"].forEach(function(k){
+    hasil[k]=gabungPeta(base?base[k]:{},lokal[k],hasil[k]);
+  });
+  Object.keys(lokal).forEach(function(k){
+    if(["siswa","guru","rombel","mapel","nilai","tp","kehadiran","ekskul","arsip","catatan","p5","ketercapaian","session","role","finalisasi"].indexOf(k)>=0) return;
+    if(JSON.stringify(base?base[k]:undefined)!==JSON.stringify(lokal[k])) hasil[k]=JSON.parse(JSON.stringify(lokal[k]));
+  });
+  hasil.session=null;
+  return hasil;
+}
+var penungguSimpan=[];
+function onlineSave(){
+  if(!ONLINE.authenticated) return Promise.resolve(true);
+  return new Promise(function(resolve){
+    penungguSimpan.push(resolve);
+    if(ONLINE.saving){ ONLINE.pending=true; return; }
+    jalankanSimpanOnline();
+  });
+}
+async function jalankanSimpanOnline(){
+  ONLINE.saving=true;
+  var ok=false;
+  try{ ok=await cobaSimpanOnline(); }catch(e){ ok=false; }
+  ONLINE.saving=false;
+  if(ONLINE.pending){ ONLINE.pending=false; jalankanSimpanOnline(); return; }
+  var penunggu=penungguSimpan; penungguSimpan=[];
+  penunggu.forEach(function(r){ r(ok); });
+}
+async function cobaSimpanOnline(){
+  var payload=onlineStatePayload();
+  var digabung=false;
+  for(var usaha=0; usaha<3; usaha++){
+    var r;
+    try{
+      r=await onlineJson('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:ONLINE.version,state:payload})});
+    }catch(e){
+      toast("Sinkronisasi server gagal: "+e.message+". Perubahan BELUM tersimpan ke server.","err");
+      return false;
+    }
+    if(r.ok){
+      ONLINE.version=Number(r.data.version||ONLINE.version);
+      ONLINE.base=JSON.parse(JSON.stringify(payload));
+      ONLINE.conflict=false;
+      if(digabung){
+        var sesi=S.session, peran=S.role;
+        S=JSON.parse(JSON.stringify(payload)); S.session=sesi; S.role=peran;
+        if(peran==="admin"||peran==="kepsek") saveLocal();
+        render();
+        toast("Data digabung dengan perubahan pengguna lain dan tersimpan ke server.");
+      }
+      return true;
+    }
+    if(r.status===409){
+      var sr=await onlineJson('/api/state');
+      if(!sr.ok) break;
+      payload=gabungTigaArah(ONLINE.base,payload,sr.data.state);
+      ONLINE.version=Number(sr.data.version||ONLINE.version);
+      digabung=true;
+      continue;
+    }
+    if(r.status===423){ ONLINE.finalized=true; await onlineHydrate(); toast("Periode sudah difinalisasi dan dikunci. Perubahan tidak disimpan.","err"); return false; }
+    if(r.status===401){ ONLINE.authenticated=false; toast("Sesi online berakhir. Silakan masuk kembali. Perubahan BELUM tersimpan ke server.","err"); return false; }
+    toast("Penyimpanan ke server gagal ("+r.status+"). Perubahan BELUM tersimpan ke server.","err");
+    return false;
+  }
+  ONLINE.conflict=true;
+  toast("Data berubah terus di server oleh pengguna lain. Perubahan BELUM tersimpan ke server — muat ulang halaman lalu ulangi.","err");
+  return false;
 }
 /* Denyut kehadiran (v2.0.18): catat pengguna ini sebagai aktif di
    server. Hanya dipanggil saat sesi online aktif. */
@@ -1016,7 +1141,7 @@ async function muatPenggunaServer(){
     DATA_PENGGUNA.list=Array.isArray(r.data.users)?r.data.users:[];
   }catch(e){ DATA_PENGGUNA.mode="online"; DATA_PENGGUNA.gagal=true; DATA_PENGGUNA.list=[]; }
 }
-function save(){try{if(typeof paksaPeranLogin==="function")paksaPeranLogin();saveLocal();if(ONLINE&&ONLINE.authenticated)onlineSave();}catch(e){toast("Penyimpanan gagal: "+e.message,"err");}}
+function save(){try{if(typeof paksaPeranLogin==="function")paksaPeranLogin();saveLocal();if(ONLINE&&ONLINE.authenticated)return onlineSave();}catch(e){toast("Penyimpanan gagal: "+e.message,"err");return Promise.resolve(false);}return Promise.resolve(true);}
 
 /* ---------- helpers over state ---------- */
 function ctx(){ return {tahun:S.settings.tahun, semester:S.settings.semester}; }
@@ -1573,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.26";
+var APP_VERSION="2.0.27";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2455,7 +2580,7 @@ function siswaForm(s, allowedRombel){
     +"<div class='field'><label class='flabel'>Nama Orang Tua/Wali</label><input id='sfOrtu' value='"+esc(s.ortu||"")+"'/></div>"
     +"<div class='field'><label class='flabel'>Alamat</label><input id='sfAlamat' value='"+esc(s.alamat||"")+"'/></div>"
     +"</div><div class='modal-actions'><button class='btn ghost' data-close='1'>Batal</button><button class='btn' id='sfSave'>Simpan</button></div>");
-  document.getElementById("sfSave").onclick=function(){
+  document.getElementById("sfSave").onclick=async function(){
     var nama=document.getElementById("sfNama").value.trim(); if(!nama){ toast("Nama siswa wajib diisi.","err"); return; }
     var rb=document.getElementById("sfRombel").value; if(!rb){ toast("Pilih rombongan belajar.","err"); return; }
     var data={ nama:nama, jk:document.getElementById("sfJk").value, nis:document.getElementById("sfNis").value.trim(),
@@ -2468,7 +2593,9 @@ function siswaForm(s, allowedRombel){
       if(allowedRombel && !allowedRombel.some(function(x){return x.id===old.rombelId;})){ toast("Siswa tersebut bukan bagian dari rombel Anda.","err"); return; }
       Object.assign(old,data);
     } else { data.id=uid(); data.tahun=ctx().tahun; S.siswa.push(data); }
-    save(); closeModal(); render(); toast("Data siswa tersimpan.");
+    var tersimpan=await save();
+    if(!tersimpan) return; /* pesan galat sudah ditampilkan; formulir tetap terbuka */
+    closeModal(); render(); toast("Data siswa tersimpan.");
   };
 }
 BINDS.siswa=function(){
