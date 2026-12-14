@@ -1698,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.31";
+var APP_VERSION="2.0.32";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -3762,7 +3762,8 @@ VIEWS.ekskul=function(){
   var rPilihEk=validRombelPilihan(st);
   if(!rPilihEk.length) return h+catatanBukanWaliHTML();
   h+="<div class='toolbar'><div class='field'><label class='flabel'>Rombongan Belajar</label><select id='ekRombel'>"+rPilihEk.map(function(r){return "<option value='"+r.id+"'"+(st.rombel===r.id?" selected":"")+">"+esc(r.nama)+"</option>";}).join("")+"</select></div>"
-    +"<div class='spacer'></div><button class='btn' id='btnAddEkskul'>+ Tambah Kegiatan Siswa</button></div>";
+    +"<div class='spacer'></div><button class='btn ghost' id='btnFormatEkskul'>Format Nilai</button><button class='btn ghost' id='btnImporEkskul'>Impor Nilai Ekskul (Excel)</button><input type='file' id='fileEkskul' accept='.xlsx,.xls' hidden/><button class='btn' id='btnAddEkskul'>+ Tambah Kegiatan Siswa</button></div>"
+    +"<div class='note small'>Impor menerima berkas Excel format resmi e-Rapor (kolom NISN/NIS, NAMA EKSKUL, NILAI, DESKRIPSI). NILAI diisi <b>4</b> = Sangat Baik, <b>3</b> = Baik, <b>2</b> = Cukup, <b>1</b> = Kurang. Siswa dicocokkan lewat NISN/NIS/nama di rombel terpilih; baris yang tidak cocok dilewati dan dilaporkan alasannya. Tombol <b>Format Nilai</b> mengunduh templat berisi siswa rombel ini.</div>";
   var c=ctx();
   var sisIds=S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===c.tahun;}).map(function(s){return s.id;});
   var list=S.ekskul.filter(function(e){ return sisIds.indexOf(e.siswaId)>=0 && e.tahun===c.tahun && e.semester===c.semester; });
@@ -3796,10 +3797,203 @@ function ekskulForm(e){
     save(); closeModal(); render(); toast("Ekstrakurikuler tersimpan.");
   };
 }
+
+/* =====================================================================
+   IMPOR NILAI EKSTRAKURIKULER (v2.0.32, permintaan Herman 2026-12-14)
+   Format resmi e-Rapor (contoh f_nilai_ekskulwalas__Kelas_5_B.xlsx):
+   baris 1 judul, baris 3 header NO | NAMA SISWA | kd_nilai_ekstra |
+   id_kelas_ekskul | anggota_rombel_id | peserta_didik_id |
+   ekskul_rombel_id | id_ekskul | NISN | NIS | NAMA EKSKUL | NILAI |
+   DESKRIPSI (kolom C-H UUID tersembunyi, diabaikan). NILAI skala
+   resmi 1-4 dari validasi berkasnya: 4=Sangat Baik, 3=Baik, 2=Cukup,
+   1=Kurang (di aplikasi kita predikat terbawah "Perlu Bimbingan").
+   Teks predikat juga diterima. Siswa dicocokkan NISN -> NIS -> nama
+   persis, hanya di rombel terpilih; baris tak cocok dilewati beralasan.
+   Nilai masuk ke S.ekskul yang sama dengan input manual (upsert per
+   siswa+kegiatan+periode, impor ulang tidak dobel) sehingga tampil
+   di halaman ini dan cetak rapor. Simpan jujur: toast sukses hanya
+   bila server menerima; gagal -> data dikembalikan seperti semula.
+   ===================================================================== */
+function predikatEkskulDariNilai(v){
+  if(v===null||v===undefined) return null;
+  var t=String(v).trim().toLowerCase().replace(/\s+/g," ");
+  if(t==="4"||t==="sangat baik") return "Sangat Baik";
+  if(t==="3"||t==="baik") return "Baik";
+  if(t==="2"||t==="cukup") return "Cukup";
+  if(t==="1"||t==="kurang"||t==="perlu bimbingan") return "Perlu Bimbingan";
+  return null;
+}
+function angkaEkskulDariPredikat(p){
+  return {"Sangat Baik":4,"Baik":3,"Cukup":2,"Perlu Bimbingan":1,"Kurang":1}[p]||"";
+}
+function namaKegiatanEkskul(raw,rombel){
+  var k=String(raw==null?"":raw).trim().replace(/\s+/g," ");
+  if(!k) return "";
+  if(rombel){
+    var huruf=(String(rombel.nama||"").match(/[A-Za-z]\s*$/)||[""])[0].trim().toUpperCase();
+    var kelas=parseInt(rombel.kelas,10);
+    if(kelas&&huruf){
+      var akhiran=["KELAS "+kelas+huruf,"KELAS "+kelas+" "+huruf,kelas+huruf,kelas+" "+huruf];
+      for(var i=0;i<akhiran.length;i++){
+        var re=new RegExp("\\s+"+akhiran[i].replace(/ /g,"\\s+")+"$","i");
+        if(re.test(k)){ k=k.replace(re,"").trim(); break; }
+      }
+    }
+  }
+  if(k && k===k.toUpperCase() && /[A-Z]/.test(k))
+    k=k.toLowerCase().replace(/(^|\s)\S/g,function(m){ return m.toUpperCase(); });
+  return k;
+}
+function downloadFormatEkskul(){
+  var st=viewState.ekskul||{}; var r=rombelById(st.rombel);
+  if(!r){ toast("Pilih rombel terlebih dahulu.","err"); return; }
+  if(typeof XLSX==="undefined"){ toast("Pustaka Excel belum termuat. Muat ulang halaman, lalu coba lagi.","err"); return; }
+  try{
+    var c=ctx();
+    var sis=siswaSorted(S.siswa.filter(function(s){ return s.rombelId===st.rombel && s.tahun===c.tahun; }));
+    var aoa=[["FORMAT IMPORT NILAI EKTRA KURIKULER KELAS  "+String(r.nama).toUpperCase()+" "],
+      ["Isi kolom NILAI dengan 4 = Sangat Baik, 3 = Baik, 2 = Cukup, 1 = Kurang. DESKRIPSI boleh kosong."],
+      ["NO","NAMA SISWA","kd_nilai_ekstra","id_kelas_ekskul","anggota_rombel_id","peserta_didik_id","ekskul_rombel_id","id_ekskul","NISN","NIS","NAMA EKSKUL","NILAI","DESKRIPSI"]];
+    var no=0;
+    sis.forEach(function(s){
+      var ada=S.ekskul.filter(function(e){ return e.siswaId===s.id && e.tahun===c.tahun && e.semester===c.semester; });
+      if(!ada.length){ no++; aoa.push([no,s.nama,"","","","","","",String(s.nisn||""),String(s.nis||""),"","",""]); }
+      ada.forEach(function(e){ no++; aoa.push([no,s.nama,"","","","","","",String(s.nisn||""),String(s.nis||""),e.kegiatan||"",angkaEkskulDariPredikat(e.predikat),e.deskripsi||""]); });
+    });
+    var ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"]=[{wch:4},{wch:35.277},{wch:2,hidden:true},{wch:2,hidden:true},{wch:2,hidden:true},{wch:2,hidden:true},{wch:2,hidden:true},{wch:2,hidden:true},{wch:11.569},{wch:7.427},{wch:17.71},{wch:10},{wch:70}];
+    var thin={style:"thin",color:{rgb:"000000"}}; var bord={top:thin,bottom:thin,left:thin,right:thin};
+    if(ws["A1"]) ws["A1"].s={font:{bold:true,sz:12}};
+    var range=XLSX.utils.decode_range(ws["!ref"]||"A1:M3");
+    for(var col=0;col<=range.e.c;col++){
+      var a=XLSX.utils.encode_cell({r:2,c:col});
+      if(!ws[a]) ws[a]={t:"s",v:""};
+      ws[a].s={font:{bold:true,sz:11,color:{rgb:"FFFFFF"}},fill:{patternType:"solid",fgColor:{rgb:"C62828"}},alignment:{horizontal:"center",vertical:"center",wrapText:true},border:bord};
+    }
+    for(var rr=3;rr<=range.e.r;rr++) for(var cc=0;cc<=range.e.c;cc++){
+      var ad=XLSX.utils.encode_cell({r:rr,c:cc});
+      if(!ws[ad]) ws[ad]={t:"s",v:""};
+      if(cc===8||cc===9){ ws[ad].t="s"; ws[ad].v=String(ws[ad].v==null?"":ws[ad].v); }
+      ws[ad].s={border:bord,alignment:{horizontal:(cc===0||cc===11)?"center":"left",vertical:"center"}};
+    }
+    var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Worksheet");
+    var fname="f_nilai_ekskulwalas__"+String(r.nama).replace(/\s+/g,"_").replace(/[\\\/:*?"<>|]/g,"")+".xlsx";
+    XLSX.writeFile(wb,fname);
+    toast("Format nilai ekskul diunduh: "+fname+". Isi NILAI 1-4 mulai baris 4, lalu impor kembali lewat tombol Impor Nilai Ekskul.");
+  }catch(e){ toast("Gagal membuat format nilai ekskul: "+e.message,"err"); }
+}
+async function imporEkskulDariRows(rows,ws){
+  var st=viewState.ekskul||{}; var r=rombelById(st.rombel);
+  if(!r || !rombelPilihan().some(function(x){ return x.id===st.rombel; })){
+    toast("Rombel terpilih di luar lingkup Anda.","err"); return;
+  }
+  function normHeader(v){ return String(v==null?"":v).trim().toLowerCase().replace(/\s+/g," "); }
+  var hi=-1, col={};
+  for(var i=0;i<Math.min(rows.length,6)&&hi<0;i++){
+    var peta={};
+    (rows[i]||[]).forEach(function(cell,ci){ var t=normHeader(cell); if(t) peta[t]=ci; });
+    if(peta["nama siswa"]!==undefined && peta["nilai"]!==undefined){ hi=i; col=peta; }
+  }
+  if(hi<0){ toast("Baris judul tidak ditemukan (kolom NAMA SISWA dan NILAI tidak ada). Gunakan berkas format resmi e-Rapor atau tombol Format Nilai.","err"); return; }
+  if(col["nama ekskul"]===undefined){ toast("Kolom NAMA EKSKUL tidak ditemukan di berkas ini.","err"); return; }
+  var c=ctx();
+  var sisRombel=S.siswa.filter(function(s){ return s.rombelId===st.rombel && s.tahun===c.tahun; });
+  function normId(v){ return String(v==null?"":v).trim().replace(/^0+(?=\d)/,""); }
+  function normNama(v){ return String(v==null?"":v).trim().toLowerCase().replace(/[^a-z0-9]+/g," ").replace(/\s+/g," ").trim(); }
+  var sebab={nilaiKosong:0,nilaiTidakValid:0,kegiatanKosong:0,siswaTidakDitemukan:0,siswaAmbigu:0,duplikatBerkas:0,formula:0};
+  var entries=[], terlihat={};
+  for(var ri=hi+1;ri<rows.length;ri++){
+    var row=rows[ri]||[];
+    function sel(nama){ var ci=col[nama]; return ci===undefined? "":row[ci]; }
+    var relevan=[sel("nama siswa"),sel("nisn"),sel("nis"),sel("nama ekskul"),sel("nilai"),sel("deskripsi")];
+    if(!relevan.some(function(v){ return String(v==null?"":v).trim()!==""; })) continue;
+    var adaFormula=false;
+    if(ws) ["nama ekskul","nilai","deskripsi"].forEach(function(nama){
+      var ci=col[nama]; if(ci===undefined) return;
+      var cell=ws[XLSX.utils.encode_cell({r:ri,c:ci})];
+      if(cell&&(cell.t==="f"||typeof cell.f==="string")) adaFormula=true;
+    });
+    if(adaFormula){ sebab.formula++; continue; }
+    var nilaiMentah=sel("nilai");
+    if(String(nilaiMentah==null?"":nilaiMentah).trim()===""){ sebab.nilaiKosong++; continue; }
+    var predikat=predikatEkskulDariNilai(nilaiMentah);
+    if(!predikat){ sebab.nilaiTidakValid++; continue; }
+    var kegiatan=namaKegiatanEkskul(sel("nama ekskul"),r);
+    if(!kegiatan){ sebab.kegiatanKosong++; continue; }
+    var nisn=normId(sel("nisn")), nis=normId(sel("nis")), nama=normNama(sel("nama siswa"));
+    var calon=[];
+    if(nisn) calon=sisRombel.filter(function(s){ return normId(s.nisn)===nisn; });
+    else if(nis) calon=sisRombel.filter(function(s){ return normId(s.nis)===nis; });
+    else if(nama) calon=sisRombel.filter(function(s){ return normNama(s.nama)===nama; });
+    if(!calon.length){ sebab.siswaTidakDitemukan++; continue; }
+    if(calon.length>1){ sebab.siswaAmbigu++; continue; }
+    var kunci=calon[0].id+"|"+kegiatan.toLowerCase();
+    if(terlihat[kunci]){ sebab.duplikatBerkas++; continue; }
+    terlihat[kunci]=1;
+    entries.push({siswaId:calon[0].id,kegiatan:kegiatan,predikat:predikat,
+      deskripsi:String(sel("deskripsi")==null?"":sel("deskripsi")).trim()});
+  }
+  var labelSebab={nilaiKosong:"nilai kosong",nilaiTidakValid:"nilai bukan 1-4/predikat",
+    kegiatanKosong:"nama ekskul kosong",siswaTidakDitemukan:"siswa tidak ditemukan di "+r.nama,
+    siswaAmbigu:"siswa ambigu (lebih dari satu cocok)",duplikatBerkas:"duplikat di berkas yang sama",
+    formula:"berisi formula"};
+  var rincian=Object.keys(sebab).filter(function(k){ return sebab[k]>0; })
+    .map(function(k){ return sebab[k]+" "+labelSebab[k]; }).join(", ");
+  var totalLewati=Object.keys(sebab).reduce(function(a,k){ return a+sebab[k]; },0);
+  if(!entries.length){
+    toast("Impor nilai ekskul selesai: 0 nilai masuk"+(totalLewati? ", "+totalLewati+" baris dilewati ("+rincian+")":"")+". Isi kolom NILAI (1-4) lalu impor lagi.","err");
+    return;
+  }
+  var cadangan=JSON.parse(JSON.stringify(S.ekskul));
+  var baru=0, diperbarui=0;
+  entries.forEach(function(en){
+    var ada=S.ekskul.find(function(e){
+      return e.siswaId===en.siswaId && e.tahun===c.tahun && e.semester===c.semester
+        && namaKegiatanEkskul(e.kegiatan,r).toLowerCase()===en.kegiatan.toLowerCase();
+    });
+    if(ada){
+      ada.kegiatan=en.kegiatan; ada.predikat=en.predikat;
+      if(en.deskripsi) ada.deskripsi=en.deskripsi;
+      diperbarui++;
+    }else{
+      S.ekskul.push({id:uid(),siswaId:en.siswaId,kegiatan:en.kegiatan,predikat:en.predikat,
+        deskripsi:en.deskripsi,pembina:"",tahun:c.tahun,semester:c.semester});
+      baru++;
+    }
+  });
+  var tersimpan=await save();
+  if(!tersimpan){
+    S.ekskul=cadangan; saveLocal(); render();
+    toast("Impor nilai ekskul belum tersimpan ke server, data dikembalikan seperti semula.","err");
+    return;
+  }
+  render();
+  toast("Impor nilai ekskul selesai: "+entries.length+" nilai masuk ("+baru+" baru, "+diperbarui+" diperbarui) ke "+r.nama
+    +(totalLewati? "; "+totalLewati+" baris dilewati ("+rincian+")":"")+".");
+}
+function imporEkskulProses(file){
+  if(!file){ toast("Pilih berkas Excel nilai ekskul terlebih dahulu.","err"); return; }
+  if(!/\.xlsx?$/i.test(file.name||"")){ toast("Berkas harus Excel (.xlsx) format nilai ekskul e-Rapor.","err"); return; }
+  if(typeof XLSX==="undefined"){ toast("Pustaka Excel belum termuat. Muat ulang halaman, lalu coba lagi.","err"); return; }
+  var rd=new FileReader();
+  rd.onload=function(){ try{
+    var wb=XLSX.read(new Uint8Array(rd.result),{type:"array"});
+    var ws=wb.Sheets[wb.SheetNames[0]];
+    if(!ws) throw new Error("sheet tidak ditemukan di berkas ini");
+    var rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""});
+    imporEkskulDariRows(rows,ws);
+  }catch(e){ toast("Gagal membaca berkas Excel: "+e.message,"err"); } };
+  rd.readAsArrayBuffer(file);
+}
 BINDS.ekskul=function(){
   if(!document.getElementById("ekRombel")) return;
   document.getElementById("ekRombel").onchange=function(){ viewState.ekskul.rombel=this.value; render(); };
   document.getElementById("btnAddEkskul").onclick=function(){ if(guardEdit()) ekskulForm(null); };
+  var bFmtEk=document.getElementById("btnFormatEkskul"); if(bFmtEk) bFmtEk.onclick=function(){ downloadFormatEkskul(); };
+  var fEk=document.getElementById("fileEkskul");
+  var bImpEk=document.getElementById("btnImporEkskul");
+  if(bImpEk&&fEk){ bImpEk.onclick=function(){ if(guardEdit()) fEk.click(); };
+    fEk.onchange=function(){ var f=fEk.files?fEk.files[0]:null; fEk.value=""; if(guardEdit()) imporEkskulProses(f); }; }
   document.querySelectorAll("[data-edit]").forEach(function(b){ b.onclick=function(){ if(guardEdit()) ekskulForm(S.ekskul.find(function(x){return x.id===b.getAttribute("data-edit");})); }; });
   document.querySelectorAll("[data-del]").forEach(function(b){ b.onclick=function(){ if(!guardEdit()) return;
     confirmDialog("Hapus Ekstrakurikuler","Hapus data kegiatan ini?",function(){ S.ekskul=S.ekskul.filter(function(x){return x.id!==b.getAttribute("data-del");}); save(); render(); toast("Data dihapus."); }); }; });

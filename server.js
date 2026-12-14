@@ -78,6 +78,12 @@ function mergeScoped(cur,next,u){
     out.p5=p5;
   }
   if(u.role==='guru'){
+    /* Ekstrakurikuler (v2.0.32): halaman ekskul guru mapel hanya
+       menampilkan rombel ampuannya, tetapi simpanan ekskulnya dulu
+       tidak digabung server sehingga input manual/impor guru hilang
+       setelah masuk kembali. Gabung hanya siswa lingkup ampuan,
+       sama seperti wali. */
+    out.ekskul=mergeByKey(out.ekskul,next.ekskul,x=>x.id||JSON.stringify(x),studentOk);
     out.nilai=mergeByKey(out.nilai,next.nilai,keyOf,valueOk);
     out.tp=mergeByKey(out.tp,next.tp,x=>x.id||JSON.stringify(x),tpOk);
     gabungKetercapaian();
