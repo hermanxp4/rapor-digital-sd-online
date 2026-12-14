@@ -1698,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.28";
+var APP_VERSION="2.0.29";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2641,16 +2641,46 @@ BINDS.siswa=function(){
         var iJk=col("jk","jenis"), iTmp=col("tempat"), iTgl=col("tanggal","tgl"), iAg=col("agama"), iRom=col("rombel","kelas"), iOrtu=col("orang","wali"), iAl=col("alamat");
         if(iNama<0) throw new Error("Kolom Nama tidak ditemukan pada baris judul.");
         var masuk=0, gagal=0;
+        var sebab={duplikat:0, rombel:0, nama:0};
+        var rombelTakDikenal={};
+        /* Pencocokan rombel toleran (v2.0.29): "6 B", "6B", dan
+           "Kelas 6B" menunjuk rombel yang sama. Sebelumnya nilai
+           "6 B" dari CSV tidak cocok persis dengan nama rombel
+           "Kelas 6B", lalu fallback angka kelas saja memasukkan
+           siswa ke rombel tingkat itu yang pertama (siswa 6B
+           masuk ke 6A) dan impor ulang semuanya dilewati sebagai
+           duplikat tanpa penjelasan (laporan 2026-12-14). Nilai
+           rombel yang tidak dikenal kini dilewati dengan alasan,
+           tidak ditebak ke rombel lain. */
+        function normRombel(s){ return String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^kelas/,""); }
+        function cariRombel(rv){
+          var n=normRombel(rv); if(!n) return null;
+          var rb=S.rombel.find(function(x){return normRombel(x.nama)===n;});
+          if(rb) return rb;
+          var m=n.match(/^(\d+)([a-z])$/);
+          if(m) return S.rombel.find(function(x){
+            var xn=normRombel(x.nama);
+            return String(x.kelas)===m[1] && xn.slice(-2)===m[1]+m[2];
+          }) || null;
+          if(/^\d+$/.test(n)){
+            var sekelas=S.rombel.filter(function(x){return String(x.kelas)===n;});
+            if(sekelas.length===1) return sekelas[0];
+          }
+          return null;
+        }
         rows.slice(1).forEach(function(r){
-          var nama=String(r[iNama]||"").trim(); if(!nama){ gagal++; return; }
+          var nama=String(r[iNama]||"").trim(); if(!nama){ gagal++; sebab.nama++; return; }
           var rombelId="";
-          if(iRom>=0){ var rv=String(r[iRom]||"").trim(); var rb=S.rombel.find(function(x){return x.nama.toLowerCase()===rv.toLowerCase();}) || S.rombel.find(function(x){return String(x.kelas)===rv.replace(/[^0-9]/g,"");}); if(rb) rombelId=rb.id; }
-          if(!rombelId && S.rombel.length) rombelId=S.rombel[0].id;
-          if(!rombelId){ gagal++; return; }
+          var rv=iRom>=0?String(r[iRom]||"").trim():"";
+          if(rv){ var rb=cariRombel(rv); if(rb) rombelId=rb.id; else rombelTakDikenal[rv]=true; }
+          /* Tanpa kolom/nilai rombel: pakai rombel yang sedang
+             dipilih di filter halaman, bukan rombel pertama. */
+          if(!rombelId && !rv && st.rombel && S.rombel.some(function(x){return x.id===st.rombel;})) rombelId=st.rombel;
+          if(!rombelId){ gagal++; sebab.rombel++; return; }
           var nisImport=iNis>=0?String(r[iNis]||"").trim():"";
           var nisnImport=iNisn>=0?String(r[iNisn]||"").trim():"";
           var dupe=S.siswa.some(function(x){ return x.tahun===ctx().tahun && ((nisnImport && x.nisn===nisnImport)||(nisImport && x.nis===nisImport)); });
-          if(dupe){ gagal++; return; }
+          if(dupe){ gagal++; sebab.duplikat++; return; }
           S.siswa.push({ id:uid(), nis:nisImport, nisn:nisnImport,
             nama:nama, jk:(iJk>=0 && /^p/i.test(String(r[iJk]||"")))?"P":"L",
             tempatLahir:iTmp>=0?String(r[iTmp]||"").trim():"", tglLahir:iTgl>=0?String(r[iTgl]||"").trim():"",
@@ -2658,7 +2688,12 @@ BINDS.siswa=function(){
             ortu:iOrtu>=0?String(r[iOrtu]||"").trim():"", rombelId:rombelId, tahun:ctx().tahun });
           masuk++;
         });
-        save(); render(); toast("Impor selesai: "+masuk+" siswa masuk"+(gagal?", "+gagal+" baris dilewati":"")+".");
+        save(); render();
+        var rincian=[];
+        if(sebab.duplikat) rincian.push(sebab.duplikat+" duplikat NIS/NISN (sudah ada di aplikasi)");
+        if(sebab.rombel) rincian.push(sebab.rombel+" rombel tidak ditemukan"+(Object.keys(rombelTakDikenal).length?": "+Object.keys(rombelTakDikenal).join(", "):""));
+        if(sebab.nama) rincian.push(sebab.nama+" nama kosong");
+        toast("Impor selesai: "+masuk+" siswa masuk"+(gagal?", "+gagal+" baris dilewati ("+rincian.join("; ")+")":"")+".");
       }catch(e){ toast("Gagal impor: "+e.message,"err"); }
     };
     rd.readAsText(f); this.value="";
