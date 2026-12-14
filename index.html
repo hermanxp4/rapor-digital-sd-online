@@ -1698,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.30";
+var APP_VERSION="2.0.31";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2544,7 +2544,7 @@ VIEWS.siswa=function(){
     +(guruLihat?"":"<button class='btn' id='btnAddSiswa'>+ Tambah Siswa</button>"
     +"<button class='btn ghost' id='btnImportSiswa'>Impor CSV</button>")
     +"<button class='btn ghost' id='btnExportSiswa'>Ekspor CSV</button>"
-    +(S.role==="admin"?"<button class='btn ghost' id='btnPindahMassal'>Pindah Rombel Massal</button>":"")
+    +(S.role==="admin"?"<button class='btn ghost' id='btnPindahMassal'>Pindah Rombel Massal</button><button class='btn danger' id='btnHapusMassal'>Hapus Siswa Massal</button>":"")
     +(guruLihat?"":"<button class='btn ghost' id='btnNaikKelas'>Naik Kelas</button>"
     +"<input type='file' id='fileSiswa' accept='.csv,.txt' hidden/>")
     +"</div>";
@@ -2671,6 +2671,88 @@ function pindahRombelMassal(){
       });
   };
 }
+/* Hapus Siswa Massal (v2.0.31, Admin saja): menghapus banyak siswa
+   dari rombel yang sedang ditampilkan sekali jalan — untuk
+   membersihkan impor CSV yang salah lalu mengimpor ulang berkasnya
+   (permintaan Herman 2026-12-14). Penghapusan membersihkan record
+   terkait siswa tersebut: nilai, ketercapaian TP, kehadiran,
+   ekstrakurikuler, catatan wali kelas, Kokurikuler (p5), dan
+   arsip — tidak ditinggalkan yatim. Jalur Hapus satu siswa memakai
+   pembersihan yang sama (sebelumnya ketercapaian dan arsip siswa
+   yang dihapus tertinggal). Konfirmasi kuat menyebut jumlah,
+   rombel, dan peringatan tidak bisa dibatalkan. Simpan jujur
+   seperti v2.0.27/28/30: toast sukses hanya bila server menerima;
+   bila gagal seluruh data dikembalikan seperti semula. */
+function hapusSiswaDariState(ids){
+  var set={}; ids.forEach(function(id){ set[id]=true; });
+  S.siswa=S.siswa.filter(function(x){return !set[x.id];});
+  S.nilai=S.nilai.filter(function(n){return !set[n.siswaId];});
+  S.kehadiran=S.kehadiran.filter(function(k){return !set[k.siswaId];});
+  S.ekskul=S.ekskul.filter(function(e){return !set[e.siswaId];});
+  S.arsip=(S.arsip||[]).filter(function(a){return !set[a.siswaId];});
+  S.catatan=S.catatan||{};
+  ids.forEach(function(id){ delete S.catatan[id]; });
+  Object.keys(S.p5||{}).forEach(function(k){ if(set[String(k).split("|")[0]]) delete S.p5[k]; });
+  Object.keys(S.ketercapaian||{}).forEach(function(k){ if(set[String(k).split("|")[0]]) delete S.ketercapaian[k]; });
+}
+function hapusSiswaMassal(){
+  if(S.role!=="admin"){ toast("Hapus Siswa Massal hanya untuk Admin.","err"); return; }
+  var st=viewState.siswa||{};
+  var asal=st.rombel?rombelById(st.rombel):null;
+  if(!asal){ toast("Pilih rombel dulu di filter Rombel, lalu klik Hapus Siswa Massal.","err"); return; }
+  var list=siswaSorted(siswaPeriode().filter(function(s){
+    if(s.rombelId!==asal.id) return false;
+    if(st.q){ var q=String(st.q).toLowerCase(); return s.nama.toLowerCase().indexOf(q)>=0 || (s.nis||"").indexOf(q)>=0 || (s.nisn||"").indexOf(q)>=0; }
+    return true; }));
+  if(!list.length){ toast("Tidak ada siswa yang ditampilkan di "+asal.nama+" untuk dihapus.","err"); return; }
+  openModal("<h3>Hapus Siswa Massal</h3>"
+    +"<p class='small muted' style='margin:.2rem 0 .6rem'>Dari <b>"+esc(asal.nama)+"</b> (Kelas "+asal.kelas+") — "+list.length+" siswa ditampilkan"+(st.q?" (sesuai pencarian \""+esc(st.q)+"\")":"")+". Centang siswa yang akan dihapus. <b>Nilai, kehadiran, catatan, dan Kokurikuler siswa yang dihapus ikut terhapus dan tidak bisa dibatalkan.</b></p>"
+    +"<label style='display:flex;align-items:center;gap:.5rem;cursor:pointer;font-weight:600;margin-bottom:.4rem'><input type='checkbox' id='hmSemua' style='width:17px;height:17px;flex:0 0 auto;accent-color:#B71C1C;cursor:pointer'/> Pilih semua ("+list.length+" siswa)</label>"
+    +"<div style='max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:.4rem .6rem'>"
+    +list.map(function(s){ return "<label style='display:flex;align-items:center;gap:.5rem;cursor:pointer;padding:.25rem 0'><input type='checkbox' class='hmSiswa' style='width:17px;height:17px;flex:0 0 auto;accent-color:#B71C1C;cursor:pointer' value='"+s.id+"'/><span><b>"+esc(s.nama)+"</b> <span class='muted small'>"+esc(s.nis||"-")+" / "+esc(s.nisn||"-")+"</span></span></label>"; }).join("")
+    +"</div>"
+    +"<p class='small muted' id='hmInfo' style='margin:.4rem 0 0'>0 dari "+list.length+" siswa dipilih.</p>"
+    +"<div class='modal-actions'><button class='btn ghost' data-close='1'>Batal</button><button class='btn danger' id='hmHapus'>Hapus Siswa Terpilih</button></div>");
+  document.getElementById("modalBox").classList.add("wide");
+  function terpilih(){ return Array.from(document.querySelectorAll(".hmSiswa:checked")).map(function(c){return c.value;}); }
+  function segarkan(){
+    var n=terpilih().length;
+    document.getElementById("hmInfo").textContent=n+" dari "+list.length+" siswa dipilih.";
+    document.getElementById("hmSemua").checked=(n===list.length);
+  }
+  document.getElementById("hmSemua").addEventListener("change",function(){
+    var v=this.checked;
+    document.querySelectorAll(".hmSiswa").forEach(function(c){ c.checked=v; });
+    segarkan();
+  });
+  document.querySelectorAll(".hmSiswa").forEach(function(c){ c.addEventListener("change",segarkan); });
+  document.getElementById("hmHapus").onclick=function(){
+    var ids=terpilih();
+    if(!ids.length){ toast("Centang dulu siswa yang akan dihapus.","err"); return; }
+    confirmDialog("Hapus Siswa Massal",
+      "Hapus "+ids.length+" siswa dari "+asal.nama+" (Kelas "+asal.kelas+")? "
+      +"Nilai, kehadiran, catatan, dan Kokurikuler siswa tersebut ikut terhapus dan tidak bisa dibatalkan. "
+      +"Sesudah ini berkas CSV rombel tersebut bisa diimpor ulang. Lanjutkan?",
+      async function(){
+        var cadangan=JSON.parse(JSON.stringify({ siswa:S.siswa, nilai:S.nilai,
+          kehadiran:S.kehadiran, ekskul:S.ekskul, arsip:S.arsip,
+          catatan:S.catatan, p5:S.p5, ketercapaian:S.ketercapaian }));
+        hapusSiswaDariState(ids);
+        var tersimpan=await save();
+        if(!tersimpan){
+          S.siswa=cadangan.siswa; S.nilai=cadangan.nilai;
+          S.kehadiran=cadangan.kehadiran; S.ekskul=cadangan.ekskul;
+          S.arsip=cadangan.arsip; S.catatan=cadangan.catatan;
+          S.p5=cadangan.p5; S.ketercapaian=cadangan.ketercapaian;
+          saveLocal(); render();
+          toast("Penghapusan belum tersimpan ke server, data dikembalikan seperti semula.","err");
+          return;
+        }
+        render();
+        toast(ids.length+" siswa dihapus dari "+asal.nama+".");
+      });
+  };
+}
 BINDS.siswa=function(){
   var st=viewState.siswa;
   if(!document.getElementById("swQ")) return;
@@ -2685,11 +2767,7 @@ BINDS.siswa=function(){
   document.querySelectorAll("[data-edit]").forEach(function(b){ b.onclick=function(){ if(guardEdit()) siswaForm(siswaById(b.getAttribute("data-edit")), lkR||S.rombel); }; });
   document.querySelectorAll("[data-del]").forEach(function(b){ b.onclick=function(){ if(!guardEdit()) return; var s=siswaById(b.getAttribute("data-del"));
     confirmDialog("Hapus Siswa","Hapus data siswa "+s.nama+" beserta nilai, kehadiran, dan catatan terkait?",function(){
-      S.siswa=S.siswa.filter(function(x){return x.id!==s.id;});
-      S.nilai=S.nilai.filter(function(n){return n.siswaId!==s.id;});
-      S.kehadiran=S.kehadiran.filter(function(k){return k.siswaId!==s.id;});
-      S.ekskul=S.ekskul.filter(function(e){return e.siswaId!==s.id;});
-      delete S.catatan[s.id]; Object.keys(S.p5).forEach(function(k){ if(String(k).split("|")[0]===s.id) delete S.p5[k]; });
+      hapusSiswaDariState([s.id]);
       save(); render(); toast("Siswa dihapus."); }); }; });
   document.getElementById("btnExportSiswa").onclick=function(){
     var rows=[["NIS","NISN","Nama","JK","Tempat Lahir","Tanggal Lahir","Agama","Rombel","Kelas","Fase","Orang Tua","Alamat"]];
@@ -2699,6 +2777,7 @@ BINDS.siswa=function(){
     toast("File CSV data siswa diunduh.");
   };
   var bPindah=document.getElementById("btnPindahMassal"); if(bPindah) bPindah.onclick=function(){ if(guardEdit()) pindahRombelMassal(); };
+  var bHapus=document.getElementById("btnHapusMassal"); if(bHapus) bHapus.onclick=function(){ if(guardEdit()) hapusSiswaMassal(); };
   var fileEl=document.getElementById("fileSiswa");
   var bImpS=document.getElementById("btnImportSiswa"); if(bImpS) bImpS.onclick=function(){ if(guardEdit()) fileEl.click(); };
   if(fileEl) fileEl.addEventListener("change",function(){
