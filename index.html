@@ -694,7 +694,7 @@ function inisialNama(n){ var b=String(n||"").split(",")[0].trim().split(/\s+/).f
 
 function defaultState(){
   return {
-    sekolah:{ nama:"SDN 1 Sungai Danau", npsn:"30303572", alamat:"Jl. Pendidikan, Sungai Danau", kecamatan:"Satui", kabupaten:"Tanah Bumbu", provinsi:"Kalimantan Selatan", kodepos:"", telepon:"", email:"", kepsek:"Misriati, S.Pd", nipKepsek:"", kota:"Sungai Danau", tglRapor:"" },
+    sekolah:{ nama:"SDN 1 Sungai Danau", npsn:"30303572", alamat:"Jl. Pendidikan, Sungai Danau", kecamatan:"Satui", kabupaten:"Tanah Bumbu", provinsi:"Kalimantan Selatan", kodepos:"", telepon:"", email:"", kepsek:"Misriati, S.Pd", nipKepsek:"", kota:"Sungai Danau", tglRapor:"", posisiTtdKepsek:"sebaris" },
     settings:{ tahun:"2026/2027", semester:"Ganjil", kktp:75, hariEfektif:90,
       bobot:{formatif:30, sumatif:70, praktik:0, proyek:0, produk:0, portofolio:0}, pinHash:"", pinSalt:"", fotoProfil:"" },
     role:"admin",
@@ -1698,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.32";
+var APP_VERSION="2.0.33";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2189,6 +2189,11 @@ VIEWS.sekolah=function(){
   +"</div><div class='field'><label class='flabel' for='skTgl'>Tanggal Penerbitan Rapor</label><input id='skTgl' type='date' value='"+esc(s.tglRapor||"")+"'/></div>"
   +"<button class='btn' id='btnSaveSekolah'>Simpan Identitas</button></div>"
   +"<div class='card'><h3>Tanda Tangan Kepala Sekolah &amp; Stempel Sekolah</h3>"
+  +"<div class='field'><label class='flabel' for='skPosisiTtd'>Posisi Tanda Tangan Kepala Sekolah di Rapor</label><select id='skPosisiTtd'>"
+  +"<option value='sebaris'"+((s.posisiTtdKepsek!=="tengah-bawah")?" selected":"")+">Sebaris di tengah (seperti sekarang): Orang Tua | Kepala Sekolah | Wali Kelas</option>"
+  +"<option value='tengah-bawah'"+((s.posisiTtdKepsek==="tengah-bawah")?" selected":"")+">Di tengah bawah: Orang Tua kiri, Wali Kelas kanan, Kepala Sekolah di bawah keduanya</option>"
+  +"</select></div>"
+  +"<p class='small muted' style='margin:.2rem 0 .8rem'>Berlaku untuk cetak rapor satuan, Cetak Massal (Satu PDF), dan Cetak Massal (Per Siswa). Pilihan tersimpan otomatis begitu diganti.</p>"
   +"<p class='small muted' style='margin:.2rem 0 .8rem'>Unggah sekali — gambar tampil otomatis di blok tanda tangan setiap rapor (pratinjau, PDF, dan HTML). Format .jpg/.jpeg/.png, maks 1 MB per file; gambar otomatis diperkecil agar hemat penyimpanan lokal. Tanda tangan wali kelas diatur per guru di menu <b>Data Guru</b>. Bila belum diunggah, ruang tanda tangan di rapor dibiarkan kosong seperti biasa.</p>"
   +"<div class='grid c2'>"
   +"<div class='uplbox'><label class='flabel'>Tanda Tangan Kepala Sekolah</label>"
@@ -2212,8 +2217,20 @@ BINDS.sekolah=function(){
     S.sekolah={ nama:g("skNama"), npsn:g("skNpsn"), alamat:g("skAlamat"), kecamatan:g("skKec"), kabupaten:g("skKab"),
       provinsi:g("skProv"), kodepos:g("skPos"), telepon:g("skTelp"), email:g("skEmail"), kota:g("skKota"),
       kepsek:g("skKepsek"), nipKepsek:g("skNip"), tglRapor:document.getElementById("skTgl").value,
-      ttdKepsek:S.sekolah.ttdKepsek||"", stempel:S.sekolah.stempel||"" };
+      ttdKepsek:S.sekolah.ttdKepsek||"", stempel:S.sekolah.stempel||"",
+      posisiTtdKepsek:S.sekolah.posisiTtdKepsek==="tengah-bawah"?"tengah-bawah":"sebaris" };
     save(); render(); toast("Identitas sekolah tersimpan.");
+  };
+  var selPos=document.getElementById("skPosisiTtd");
+  if(selPos) selPos.onchange=function(){
+    if(!guardEdit()){ render(); return; }
+    var lama=S.sekolah.posisiTtdKepsek==="tengah-bawah"?"tengah-bawah":"sebaris";
+    var baru=this.value==="tengah-bawah"?"tengah-bawah":"sebaris";
+    S.sekolah.posisiTtdKepsek=baru;
+    save().then(function(ok){
+      if(ok) toast("Posisi tanda tangan Kepala Sekolah tersimpan: "+(baru==="tengah-bawah"?"di tengah bawah.":"sebaris di tengah."));
+      else { S.sekolah.posisiTtdKepsek=lama; saveLocal(); render(); toast("Gagal menyimpan posisi tanda tangan. Pilihan dikembalikan seperti semula.","err"); }
+    });
   };
   bindUnggahTTD("skTtdFile","btnUpTtdKepsek",function(url){ S.sekolah.ttdKepsek=url; });
   bindUnggahTTD("skStempelFile","btnUpStempel",function(url){ S.sekolah.stempel=url; });
@@ -4275,7 +4292,8 @@ function raporData(s){
     tempatTgl:(sch.kota||"")+", "+(sch.tglRapor? fmtTgl(sch.tglRapor) : "—"),
     waliNama:wali?wali.nama:"", waliNip:wali&&wali.nip?wali.nip:"",
     waliTtd:(wali&&wali.ttd)||"", kepsekTtd:sch.ttdKepsek||"", stempel:sch.stempel||"",
-    kepsekNama:sch.kepsek, kepsekNip:sch.nipKepsek||""
+    kepsekNama:sch.kepsek, kepsekNip:sch.nipKepsek||"",
+    posisiTtdKepsek:sch.posisiTtdKepsek==="tengah-bawah"?"tengah-bawah":"sebaris"
   };
 }
 function raporKop(d){
@@ -4321,10 +4339,14 @@ function raporSeksiB(d){
   return h;
 }
 function raporSeksi(d){ return raporSeksiA(d)+raporSeksiB(d); }
-/* Halaman akhir: kotak Tanggapan Orang Tua/Wali Murid, lalu satu baris
-   tanda tangan tiga kolom rata tengah (Orang Tua Murid | Kepala Sekolah
-   | tanggal + Wali Kelas), jarak label ke nama ±19mm untuk ruang tanda
-   tangan. */
+/* Halaman akhir: kotak Tanggapan Orang Tua/Wali Murid, lalu tanda
+   tangan. Dua pilihan posisi Kepala Sekolah (v2.0.33, diatur di
+   Identitas Sekolah): "sebaris" (bawaan) satu baris tiga kolom rata
+   tengah (Orang Tua Murid | Kepala Sekolah | tanggal + Wali Kelas);
+   "tengah-bawah" Orang Tua kiri dan Wali Kelas kanan sebaris, lalu
+   Kepala Sekolah di tengah pada baris berikutnya di bawah keduanya
+   (seperti foto rapor Herman 2026-12-16). Jarak label ke nama ±19mm
+   untuk ruang tanda tangan di kedua susunan. */
 function raporAkhir(d){
   var h="<div class='rbox'><div class='bh'>Tanggapan Orang Tua/Wali Murid</div><div class='rtang'></div></div>";
   /* Ruang tanda tangan tetap sama tingginya seperti sebelumnya; bila
@@ -4336,11 +4358,15 @@ function raporAkhir(d){
     +(d.kepsekTtd?"<img src='"+safeImageSrc(d.kepsekTtd)+"' alt='' style='position:relative;height:15mm;margin-top:2mm'/>":"")
     +"</div>";
   var ttdWali="<div style='height:14mm'>"+(d.waliTtd?"<img src='"+safeImageSrc(d.waliTtd)+"' alt='' style='height:13mm'/>":"")+"</div>";
-  h+="<table class='rttd'><tr>"
-    +"<td>Orang Tua Murid<div class='rtitik'></div></td>"
-    +"<td>Kepala Sekolah"+ttdKS+"<div><span class='nm2'>"+esc(d.kepsekNama)+"</span><br/>NIP. "+esc(d.kepsekNip||"-")+"</div></td>"
-    +"<td>"+esc(d.tempatTgl)+"<br/>Wali Kelas"+ttdWali+"<div><span class='nm2'>"+esc(d.waliNama||"……………………")+"</span><br/>NIP. "+esc(d.waliNip||"-")+"</div></td>"
-    +"</tr></table>";
+  var selOrtu="<td>Orang Tua Murid<div class='rtitik'></div></td>";
+  var selKS="<td>Kepala Sekolah"+ttdKS+"<div><span class='nm2'>"+esc(d.kepsekNama)+"</span><br/>NIP. "+esc(d.kepsekNip||"-")+"</div></td>";
+  var selWali="<td>"+esc(d.tempatTgl)+"<br/>Wali Kelas"+ttdWali+"<div><span class='nm2'>"+esc(d.waliNama||"……………………")+"</span><br/>NIP. "+esc(d.waliNip||"-")+"</div></td>";
+  if(d.posisiTtdKepsek==="tengah-bawah"){
+    h+="<table class='rttd'><tr>"+selOrtu+"<td></td>"+selWali+"</tr>"
+      +"<tr><td></td>"+selKS+"<td></td></tr></table>";
+  } else {
+    h+="<table class='rttd'><tr>"+selOrtu+selKS+selWali+"</tr></table>";
+  }
   return h;
 }
 function raporHTMLD(d){
@@ -4382,8 +4408,9 @@ function raporHTMLD(d){
     return h;
   }
   /* Blok akhir: kotak Tanggapan (pita judul + ruang tulis 30mm) +
-     tabel tanda tangan (jeda atas 9mm + isi ±30mm). */
-  var TINGGI_AKHIR=81;
+     tabel tanda tangan (jeda atas 9mm + isi ±30mm; pilihan
+     tengah-bawah menambah satu baris tanda tangan ±32mm). */
+  var TINGGI_AKHIR=(d.posisiTtdKepsek==="tengah-bawah")?113:81;
   var items=[];
   d.groups.forEach(function(g){ if(!g.rows.length) return;
     items.push({t:"g", h:7.1, html:"<tr class='grp'><td colspan='4'>"+esc(g.judul)+"</td></tr>"});
@@ -4701,18 +4728,25 @@ function unduhRaporPDF(dataList, namaFile, btn, opts){
     F("bold",9); pdf.text("Tanggapan Orang Tua/Wali Murid", ML+CW/2, y+4.3, {align:"center"});
     y+=36+9;
     var colW=CW/3, topY=y;
+    /* Dua pilihan posisi Kepala Sekolah (v2.0.33): "sebaris" bawaan
+       di kolom tengah sebaris Orang Tua/Wali; "tengah-bawah" label
+       Kepala Sekolah turun ke baris berikutnya di tengah, di bawah
+       keduanya (geser 37mm: di bawah NIP Wali Kelas). Ruang tanda
+       tangan dan jarak label ke nama sama di kedua susunan. */
+    var bawah=(d.posisiTtdKepsek==="tengah-bawah");
+    var ksY=topY+(bawah?37:0);
     F("normal",9);
     pdf.text("Orang Tua Murid", ML+colW/2, topY+3.4, {align:"center"});
-    pdf.text("Kepala Sekolah", ML+colW*1.5, topY+3.4, {align:"center"});
+    pdf.text("Kepala Sekolah", ML+colW*1.5, ksY+3.4, {align:"center"});
     pdf.text(String(d.tempatTgl||""), ML+colW*2.5, topY+3.4, {align:"center"});
     pdf.text("Wali Kelas", ML+colW*2.5, topY+8.4, {align:"center"});
     pdf.setLineDashPattern([0.7,0.7],0);
     garis(ML+colW/2-19, topY+22.4, ML+colW/2+19, topY+22.4, 0.25);
     pdf.setLineDashPattern([],0);
-    function ttd(cx, nama, nip){
+    function ttd(cx, nama, nip, baseY){
       var nm=String(nama||"");
-      if(nm){ F("bold",9); pdf.text(nm, cx, topY+26.4, {align:"center"}); var w=pdf.getTextWidth(nm); garis(cx-w/2, topY+27.3, cx+w/2, topY+27.3, 0.25); }
-      F("normal",9); pdf.text("NIP. "+(nip||"-"), cx, topY+31, {align:"center"});
+      if(nm){ F("bold",9); pdf.text(nm, cx, baseY+26.4, {align:"center"}); var w=pdf.getTextWidth(nm); garis(cx-w/2, baseY+27.3, cx+w/2, baseY+27.3, 0.25); }
+      F("normal",9); pdf.text("NIP. "+(nip||"-"), cx, baseY+31, {align:"center"});
     }
     /* Gambar tanda tangan & stempel (bila sudah diunggah di Identitas
        Sekolah / Data Guru) digambar di ruang tanda tangan yang sama,
@@ -4722,13 +4756,14 @@ function unduhRaporPDF(dataList, namaFile, btn, opts){
       if(!dataUrl) return;
       try{ var fmt=/^data:image\/jpe?g/i.test(dataUrl)?"JPEG":"PNG"; pdf.addImage(dataUrl, fmt, cx-wImg/2, yImg, wImg, hImg); }catch(e){}
     }
-    gambarTTD(d.stempel, ML+colW*1.5+13, topY+4.5, 23, 23);
-    gambarTTD(d.kepsekTtd, ML+colW*1.5, topY+6, 30, 15);
+    gambarTTD(d.stempel, ML+colW*1.5+13, ksY+4.5, 23, 23);
+    gambarTTD(d.kepsekTtd, ML+colW*1.5, ksY+6, 30, 15);
     gambarTTD(d.waliTtd, ML+colW*2.5, topY+11, 30, 12);
-    ttd(ML+colW*1.5, d.kepsekNama, d.kepsekNip);
-    ttd(ML+colW*2.5, d.waliNama, d.waliNip);
-    y=topY+33;
+    ttd(ML+colW*1.5, d.kepsekNama, d.kepsekNip, ksY);
+    ttd(ML+colW*2.5, d.waliNama, d.waliNip, topY);
+    y=(bawah? ksY:topY)+33;
   }
+  function tinggiAkhir(d){ return 36+9+33+((d.posisiTtdKepsek==="tengah-bawah")?37:0); }
   function renderSiswa(d){
     var items=[];
     (d.groups||[]).forEach(function(g){ if(!g.rows || !g.rows.length) return;
@@ -4762,14 +4797,15 @@ function unduhRaporPDF(dataList, namaFile, btn, opts){
        halaman terakhir tabel bila tingginya muat, kalau tidak pindah
        utuh ke halaman baru. Blok akhir (Tanggapan + tanda tangan,
        perlu 78mm = kotak 36 + jeda 9 + tanda tangan 33) ikut naik ke
-       halaman yang sama bila sisa ruang cukup — inilah yang membuat
+       halaman yang sama bila sisa ruang cukup (tinggiAkhir: 78mm
+       sebaris, 115mm tengah-bawah) — inilah yang membuat
        rapor berdeskripsi pendek cukup 2 halaman — dan hanya pindah
        halaman bila memang tidak muat. */
     halamanBaru(true);
     gambarItems(items);
     if(y+tinggiSeksi(d)>LIM) lanjutHalaman(false);
     seksi(d);
-    if(y+78>LIM) lanjutHalaman(false);
+    if(y+tinggiAkhir(d)>LIM) lanjutHalaman(false);
     akhir(d);
     foot(d, pg);
   }
