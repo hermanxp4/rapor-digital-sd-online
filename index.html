@@ -1698,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.33";
+var APP_VERSION="2.0.36";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -3215,6 +3215,18 @@ VIEWS.input=function(){
     h+="<div class='toolbar' style='margin:0 0 .6rem'><span class='small muted'>Menampilkan siswa beragama <b>"+esc(labelSaring)+"</b> saja untuk mapel ini ("+sis.length+" dari "+totalRombel+" siswa di rombel ini).</span></div>";
     if(!sis.length) return h+emptyBox("Tidak ada siswa beragama "+labelSaring+" di rombel ini","Mapel "+((mapelById(st.mapel)||{}).nama||"ini")+" hanya untuk siswa beragama "+labelSaring+". Bila seharusnya ada, periksa kolom Agama siswa di menu Data Peserta Didik.");
   }
+  /* v2.0.36: tombol centang TP massal. Berlaku untuk siswa yang
+     TAMPIL di tabel (sis sudah tersaring agama untuk mapel
+     agama/kitab), jadi siswa tersembunyi tidak ikut tercentang
+     maupun terhapus centangannya. Hanya mengubah centangan di
+     layar; tersimpan lewat Simpan Nilai Akhir seperti biasa. */
+  if(tpUntukRombel(st.rombel,st.mapel).length){
+    h+="<div class='toolbar' style='margin:0 0 .6rem'>"
+      +"<button class='btn' id='btnTpMassalOptimal'>\u2611 Centang Semua TP Optimal</button>"
+      +"<button class='btn ghost' id='btnTpMassalBelum'>\u2611 Centang Semua Perlu Peningkatan</button>"
+      +"<button class='btn ghost' id='btnTpMassalKosong'>Kosongkan Semua Centang</button>"
+      +"<span class='small muted'>Berlaku untuk "+sis.length+" siswa yang tampil pada mapel ini. Centangan baru tersimpan setelah menekan Simpan Nilai Akhir.</span></div>";
+  }
   h+="<div class='tblwrap'><table class='tbl erapor' id='tblNilaiAkhir'><tr><th rowspan='2' style='width:40px'>No</th><th rowspan='2'>Nama Siswa</th><th rowspan='2' style='width:130px'>NISN / NIS</th><th colspan='3' class='grp'>Nilai Rapor dan Deskripsi Capaian Kompetensi Siswa</th></tr>"
     +"<tr><th style='width:110px'>Nilai</th><th>TP Yang diukur dan Tercapai dengan Optimal</th><th>TP yang diukur dan Perlu Peningkatan</th></tr>";
   var tps=tpUntukRombel(st.rombel,st.mapel);
@@ -3279,6 +3291,42 @@ BINDS.input=function(){
       if(other){ other.checked=false; other.disabled=this.checked; }
     });
   });
+  /* Centang TP massal (v2.0.36): konfirmasi dulu (menyebut jumlah
+     siswa tampil dan kolom lawan yang dikosongkan), lalu terapkan ke
+     baris yang tampil saja. Sifat saling kunci per TP dipertahankan:
+     kolom lawan dikosongkan dan dikunci, sama seperti centang manual.
+     Tidak auto-simpan — guru tetap menekan Simpan Nilai Akhir. */
+  function centangTpMassal(mode){
+    if(!guardEdit()) return;
+    var rows=document.querySelectorAll("#tblNilaiAkhir tr[data-siswa]");
+    if(!rows.length) return;
+    var jml=rows.length;
+    var judul=mode==="Tercapai"?"Centang Semua TP Optimal"
+      :mode==="Belum"?"Centang Semua Perlu Peningkatan":"Kosongkan Semua Centang";
+    var pesan=mode==="Tercapai"
+      ?"Centang semua TP di kolom Tercapai dengan Optimal untuk "+jml+" siswa yang tampil? Centangan Perlu Peningkatan mereka akan dikosongkan. Perubahan baru tersimpan setelah menekan Simpan Nilai Akhir."
+      :mode==="Belum"
+      ?"Centang semua TP di kolom Perlu Peningkatan untuk "+jml+" siswa yang tampil? Centangan Tercapai dengan Optimal mereka akan dikosongkan. Perubahan baru tersimpan setelah menekan Simpan Nilai Akhir."
+      :"Kosongkan semua centangan TP (kedua kolom) untuk "+jml+" siswa yang tampil? Perubahan baru tersimpan setelah menekan Simpan Nilai Akhir.";
+    confirmDialog(judul,pesan,function(){
+      rows.forEach(function(row){
+        row.querySelectorAll("input[data-tp]").forEach(function(cb){
+          var cocok=mode!==""&&cb.getAttribute("data-tp-val")===mode;
+          cb.checked=cocok;
+          cb.disabled=mode!==""&&!cocok;
+        });
+      });
+      toast(mode==="Tercapai"?"Semua TP Optimal tercentang untuk "+jml+" siswa. Tekan Simpan Nilai Akhir untuk menyimpan."
+        :mode==="Belum"?"Semua TP Perlu Peningkatan tercentang untuk "+jml+" siswa. Tekan Simpan Nilai Akhir untuk menyimpan."
+        :"Semua centangan TP dikosongkan untuk "+jml+" siswa. Tekan Simpan Nilai Akhir untuk menyimpan.");
+    });
+  }
+  var bTpOpt=document.getElementById("btnTpMassalOptimal");
+  if(bTpOpt) bTpOpt.onclick=function(){ centangTpMassal("Tercapai"); };
+  var bTpBel=document.getElementById("btnTpMassalBelum");
+  if(bTpBel) bTpBel.onclick=function(){ centangTpMassal("Belum"); };
+  var bTpKos=document.getElementById("btnTpMassalKosong");
+  if(bTpKos) bTpKos.onclick=function(){ centangTpMassal(""); };
   document.querySelectorAll(".nrow input[data-komp]").forEach(function(inp){
     inp.addEventListener("input",function(){ var v=num(this.value); this.classList.toggle("inv", this.value!==""&&(v===null||v<0||v>100)); });
   });
@@ -5085,7 +5133,7 @@ VIEWS.panduan=function(){
   +"<li style='margin:.35rem 0'>Untuk jumlah banyak, gunakan panel <b>Import TP</b>: unduh format impor XLSX (nama file mengikuti mapel yang dipilih, mis. F_TP_Seni_Budaya.xlsx), isi di Excel, lalu impor kembali. File CSV format lama juga tetap dapat diimpor.</li>"
   +"<li style='margin:.35rem 0'>TP berstatus <b>Aktif</b> dipakai sebagai dasar ketercapaian dan generator deskripsi capaian. TP yang sudah tidak dipakai cukup dinonaktifkan, tidak perlu dihapus.</li></ol></div>"
   +"<div class='card'><h3>Tahap 4 — Penilaian</h3><ol style='margin:.2rem 0 .2rem 1.2rem;padding:0'>"
-  +"<li style='margin:.35rem 0'><b>Input Nilai Rapor:</b> pilih kelas dan mata pelajaran, lalu isi <b>satu nilai akhir</b> (0–100) untuk setiap siswa. Centang TP di dua kolom (<b>Tercapai dengan Optimal</b> / <b>Perlu Peningkatan</b>) — satu TP hanya bisa dicentang di satu kolom — dari centangan ini deskripsi capaian tertinggi dan terendah di rapor terisi otomatis. Bila nilai perlu dirinci, buka lipatan <b>Input Komponen Nilai</b> (formatif, sumatif, praktik, proyek, produk, portofolio). Simpan dengan tombol <b>Simpan Nilai Akhir</b> di bagian atas atau bawah tabel, atau pintasan keyboard <b>Ctrl+S</b> (Mac: Cmd+S).</li>"
+  +"<li style='margin:.35rem 0'><b>Input Nilai Rapor:</b> pilih kelas dan mata pelajaran, lalu isi <b>satu nilai akhir</b> (0–100) untuk setiap siswa. Centang TP di dua kolom (<b>Tercapai dengan Optimal</b> / <b>Perlu Peningkatan</b>) — satu TP hanya bisa dicentang di satu kolom — dari centangan ini deskripsi capaian tertinggi dan terendah di rapor terisi otomatis. Bila nilai perlu dirinci, buka lipatan <b>Input Komponen Nilai</b> (formatif, sumatif, praktik, proyek, produk, portofolio). Simpan dengan tombol <b>Simpan Nilai Akhir</b> di bagian atas atau bawah tabel, atau pintasan keyboard <b>Ctrl+S</b> (Mac: Cmd+S). Untuk mencentang cepat, pakai tombol <b>Centang Semua TP Optimal</b> / <b>Centang Semua Perlu Peningkatan</b> / <b>Kosongkan Semua Centang</b> di atas tabel — berlaku untuk semua siswa yang tampil pada mapel itu, lalu ubah pengecualiannya per siswa sebelum menyimpan.</li>"
   +"<li style='margin:.35rem 0'><b>Nilai Tersimpan:</b> periksa hasil pengolahan nilai akhir seluruh mapel per rombel. Di halaman ini bobot komponen penilaian diatur (bawaan Formatif 30% + Sumatif 70%) dan rekap nilai dapat diekspor ke CSV. Siswa yang belum lengkap nilainya ditandai <b>Belum lengkap</b> — nilai yang kosong tidak pernah dihitung sebagai nol.</li>"
   +"<li style='margin:.35rem 0'><b>Deskripsi:</b> buat deskripsi capaian secara otomatis dari TP dan nilai yang sebenarnya, periksa dan sunting bahasanya bila perlu, lalu simpan. Deskripsi inilah yang tercetak di rapor.</li></ol></div>"
   +"<div class='card'><h3>Tahap 5 — Kelengkapan Rapor oleh Wali Kelas</h3><ol style='margin:.2rem 0 .2rem 1.2rem;padding:0'>"
