@@ -1698,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.37";
+var APP_VERSION="2.0.38";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -4085,45 +4085,47 @@ function catatanTeksOf(cat){
   if(typeof cat.teks==="string") return cat.teks;
   return CATATAN_FIELD.map(function(f){ return cat[f.key]||""; }).filter(function(x){ return x; }).join(" ");
 }
-/* Pilot catatan otomatis berdasarkan peringkat (v2.0.37), khusus
-   Kelas 2C: 31 teks catatan versi Spark untuk peringkat 1-31
-   (peringkat di atas 31 memakai teks peringkat 31). Angka peringkat
-   tidak ditulis di dalam teks catatan. Rombel lain tidak berubah
+/* Pilot catatan otomatis berdasarkan peringkat (v2.0.37, teks
+   diganti versi "Ananda" pada v2.0.38), khusus Kelas 2C: 31 teks
+   catatan versi Ananda untuk peringkat 1-31 (peringkat di atas 31
+   memakai teks peringkat 31). Angka peringkat tidak ditulis di
+   dalam teks catatan, dan teks tidak memakai kata "kamu" maupun
+   akhiran -mu. Rombel lain tidak berubah
    sama sekali: tombol dan info peringkat hanya tampil untuk rombel
    yang namanya ternormalisasi "2c" (kata "kelas" dan tanda baca
    dibuang, mis. "Kelas 2C"/"2 C") dan tingkat kelasnya 2. */
 var CATATAN_PERINGKAT_2C=[
-  "Selamat atas hasil belajar yang sangat membanggakan. Pertahankan ketekunan, kerendahan hati, dan sikap baikmu, serta teruslah menjadi teladan dan penyemangat bagi teman-teman.",
-  "Hasil belajarmu sangat baik dan menunjukkan usaha yang konsisten. Teruslah belajar dengan disiplin, rendah hati, dan berani mencoba tantangan yang lebih tinggi.",
-  "Kamu menunjukkan prestasi dan tanggung jawab belajar yang membanggakan. Pertahankan semangatmu, jaga sikap baik, dan jangan ragu berbagi pengetahuan dengan teman.",
-  "Kerja kerasmu memberikan hasil yang sangat baik. Teruslah tekun, percaya diri, dan tingkatkan kemandirianmu agar prestasimu semakin berkembang.",
-  "Kamu belajar dengan sungguh-sungguh dan hasilnya patut diapresiasi. Pertahankan kedisiplinanmu dan teruslah berani bertanya untuk memperdalam pemahaman.",
-  "Semangat dan ketekunanmu terlihat dari hasil belajar yang baik. Teruslah menjaga sikap, menyelesaikan tugas dengan tanggung jawab, dan berusaha lebih baik lagi.",
-  "Kamu memiliki kemampuan belajar yang baik dan menunjukkan perkembangan yang positif. Tingkatkan rasa percaya dirimu dan jangan takut menyampaikan pendapat saat belajar.",
-  "Hasil belajarmu menunjukkan usaha yang baik dan sikap yang bertanggung jawab. Teruslah berlatih secara teratur agar pemahamanmu semakin kuat.",
-  "Kamu sudah berusaha dengan baik dan mampu mengikuti pembelajaran dengan semangat. Pertahankan kebiasaan baikmu dan tingkatkan ketelitian dalam mengerjakan tugas.",
-  "Perkembangan belajarmu patut diapresiasi. Teruslah tekun, disiplin, dan berani mencoba cara baru ketika menghadapi soal yang sulit.",
-  "Kamu memiliki potensi yang baik untuk terus berkembang. Tingkatkan keberanian bertanya dan kebiasaan mengulang pelajaran di rumah agar hasilmu semakin meningkat.",
-  "Usaha dan semangat belajarmu sudah menunjukkan hasil yang baik. Teruslah fokus saat belajar dan selesaikan setiap tugas dengan sungguh-sungguh.",
-  "Kamu menunjukkan sikap belajar yang positif dan kemauan untuk berusaha. Tingkatkan kedisiplinan dan ketelitianmu agar kemampuanmu berkembang lebih optimal.",
-  "Hasil belajarmu cukup baik dan masih dapat ditingkatkan lagi. Teruslah berlatih, membaca dengan tekun, dan jangan ragu meminta bantuan ketika mengalami kesulitan.",
-  "Kamu sudah berusaha mengikuti pembelajaran dengan baik. Tingkatkan rasa percaya diri dan keberanianmu untuk menjawab serta menyampaikan pendapat di kelas.",
-  "Semangat belajarmu perlu terus dijaga dan ditingkatkan. Biasakan mengulang pelajaran, mengerjakan tugas tepat waktu, dan bertanya apabila belum memahami materi.",
-  "Kamu memiliki kemampuan yang dapat berkembang lebih baik lagi. Teruslah berlatih dengan sabar, fokus, dan tidak mudah menyerah ketika menghadapi kesulitan.",
-  "Usaha belajarmu sudah terlihat dan patut diapresiasi. Tingkatkan ketekunanmu, terutama dalam membaca, berlatih soal, dan menyelesaikan tugas secara mandiri.",
-  "Kamu menunjukkan kemauan belajar yang baik. Teruslah membangun kebiasaan belajar yang teratur dan berani mencoba, karena setiap usaha akan membawa kemajuan.",
-  "Hasil belajarmu menunjukkan adanya perkembangan yang perlu terus didukung. Tingkatkan fokus, kedisiplinan, dan keberanian bertanya agar pemahamanmu semakin baik.",
-  "Jangan berkecil hati, karena kemampuanmu dapat terus berkembang dengan latihan. Teruslah belajar sedikit demi sedikit, bersikap baik, dan yakin pada kemampuan dirimu.",
-  "Setiap langkah kecil dalam belajar sangat berarti untuk kemajuanmu. Teruslah tekun berlatih, dengarkan penjelasan guru dengan baik, dan jangan takut untuk mencoba lagi.",
-  "Kamu sudah menunjukkan usaha untuk mengikuti pembelajaran. Tingkatkan kebiasaan belajar di rumah dan mintalah bantuan guru atau orang tua ketika menemukan kesulitan.",
-  "Teruslah semangat dan percaya bahwa kamu mampu berkembang lebih baik. Biasakan membaca, berlatih secara teratur, dan menyelesaikan tugas dengan tanggung jawab.",
-  "Kemampuanmu akan semakin berkembang apabila kamu terus berlatih dengan sabar. Jaga semangat belajarmu, tingkatkan fokus, dan jangan mudah menyerah.",
-  "Kamu memiliki kesempatan besar untuk menunjukkan kemajuan pada semester berikutnya. Teruslah berusaha, berani bertanya, dan bangun kebiasaan belajar yang baik setiap hari.",
-  "Jangan takut membuat kesalahan saat belajar, karena dari kesalahan kita dapat belajar menjadi lebih baik. Teruslah mencoba, berlatih, dan percaya pada dirimu sendiri.",
-  "Usaha yang kamu lakukan tetap patut diapresiasi dan perlu terus ditingkatkan. Belajarlah dengan lebih teratur, fokus, dan minta pendampingan ketika mengalami kesulitan.",
-  "Teruslah bersemangat dan jangan membandingkan dirimu dengan teman. Fokuslah pada kemajuanmu sendiri, berlatih sedikit demi sedikit, dan yakinlah kamu pasti bisa berkembang.",
-  "Setiap anak memiliki kecepatan belajar yang berbeda, dan kamu tetap memiliki potensi yang baik. Teruslah berlatih dengan sabar, menjaga sikap baik, dan berani meminta bantuan.",
-  "Tetaplah semangat dan jangan menyerah dalam belajar. Dengan ketekunan, dukungan orang tua, dan bimbingan guru, kemampuanmu akan berkembang selangkah demi selangkah."
+  "Ananda menunjukkan hasil belajar yang sangat membanggakan. Diharapkan Ananda mempertahankan ketekunan, kerendahan hati, dan sikap baik, serta terus menjadi teladan dan penyemangat bagi teman-teman.",
+  "Hasil belajar Ananda sangat baik dan menunjukkan usaha yang konsisten. Diharapkan Ananda terus belajar dengan disiplin, rendah hati, dan berani mencoba tantangan yang lebih tinggi.",
+  "Ananda menunjukkan prestasi dan tanggung jawab belajar yang membanggakan. Diharapkan Ananda mempertahankan semangat belajar, menjaga sikap baik, dan tidak ragu berbagi pengetahuan dengan teman.",
+  "Kerja keras Ananda memberikan hasil yang sangat baik. Diharapkan Ananda terus tekun, percaya diri, dan semakin mandiri agar prestasi belajar semakin berkembang.",
+  "Ananda belajar dengan sungguh-sungguh dan hasilnya patut diapresiasi. Diharapkan Ananda mempertahankan kedisiplinan dan terus berani bertanya untuk memperdalam pemahaman.",
+  "Semangat dan ketekunan Ananda terlihat dari hasil belajar yang baik. Diharapkan Ananda terus menjaga sikap, menyelesaikan tugas dengan tanggung jawab, dan berusaha lebih baik lagi.",
+  "Ananda memiliki kemampuan belajar yang baik dan menunjukkan perkembangan yang positif. Diharapkan Ananda semakin percaya diri dan tidak takut menyampaikan pendapat saat belajar.",
+  "Hasil belajar Ananda menunjukkan usaha yang baik dan sikap yang bertanggung jawab. Diharapkan Ananda terus berlatih secara teratur agar pemahaman semakin kuat.",
+  "Ananda sudah berusaha dengan baik dan mampu mengikuti pembelajaran dengan semangat. Diharapkan Ananda mempertahankan kebiasaan baik dan semakin teliti dalam mengerjakan tugas.",
+  "Perkembangan belajar Ananda patut diapresiasi. Diharapkan Ananda terus tekun, disiplin, dan berani mencoba cara baru ketika menghadapi soal yang sulit.",
+  "Ananda memiliki potensi yang baik untuk terus berkembang. Diharapkan Ananda semakin berani bertanya dan membiasakan mengulang pelajaran di rumah agar hasil belajar semakin meningkat.",
+  "Usaha dan semangat belajar Ananda sudah menunjukkan hasil yang baik. Diharapkan Ananda terus fokus saat belajar dan menyelesaikan setiap tugas dengan sungguh-sungguh.",
+  "Ananda menunjukkan sikap belajar yang positif dan kemauan untuk berusaha. Diharapkan Ananda meningkatkan kedisiplinan dan ketelitian agar kemampuan berkembang lebih optimal.",
+  "Hasil belajar Ananda cukup baik dan masih dapat ditingkatkan lagi. Diharapkan Ananda terus berlatih, membaca dengan tekun, dan tidak ragu meminta bantuan ketika mengalami kesulitan.",
+  "Ananda sudah berusaha mengikuti pembelajaran dengan baik. Diharapkan Ananda semakin percaya diri dan berani menjawab serta menyampaikan pendapat di kelas.",
+  "Semangat belajar Ananda perlu terus dijaga dan ditingkatkan. Diharapkan Ananda membiasakan mengulang pelajaran, mengerjakan tugas tepat waktu, dan bertanya apabila belum memahami materi.",
+  "Ananda memiliki kemampuan yang dapat berkembang lebih baik lagi. Diharapkan Ananda terus berlatih dengan sabar, fokus, dan tidak mudah menyerah ketika menghadapi kesulitan.",
+  "Usaha belajar Ananda sudah terlihat dan patut diapresiasi. Diharapkan Ananda semakin tekun, terutama dalam membaca, berlatih soal, dan menyelesaikan tugas secara mandiri.",
+  "Ananda menunjukkan kemauan belajar yang baik. Diharapkan Ananda terus membangun kebiasaan belajar yang teratur dan berani mencoba, karena setiap usaha akan membawa kemajuan.",
+  "Hasil belajar Ananda menunjukkan adanya perkembangan yang perlu terus didukung. Diharapkan Ananda meningkatkan fokus, kedisiplinan, dan keberanian bertanya agar pemahaman semakin baik.",
+  "Kemampuan Ananda dapat terus berkembang dengan latihan yang teratur. Diharapkan Ananda belajar sedikit demi sedikit, bersikap baik, dan yakin pada kemampuan diri sendiri.",
+  "Setiap langkah kecil dalam belajar sangat berarti untuk kemajuan Ananda. Diharapkan Ananda terus tekun berlatih, mendengarkan penjelasan guru dengan baik, dan tidak takut untuk mencoba lagi.",
+  "Ananda sudah menunjukkan usaha untuk mengikuti pembelajaran. Diharapkan Ananda meningkatkan kebiasaan belajar di rumah dan meminta bantuan guru atau orang tua ketika menemukan kesulitan.",
+  "Ananda diharapkan terus bersemangat dan percaya bahwa kemampuan dapat berkembang lebih baik. Diharapkan Ananda membiasakan membaca, berlatih secara teratur, dan menyelesaikan tugas dengan tanggung jawab.",
+  "Kemampuan Ananda akan semakin berkembang apabila terus berlatih dengan sabar. Diharapkan Ananda menjaga semangat belajar, meningkatkan fokus, dan tidak mudah menyerah.",
+  "Ananda memiliki kesempatan besar untuk menunjukkan kemajuan pada semester berikutnya. Diharapkan Ananda terus berusaha, berani bertanya, dan membangun kebiasaan belajar yang baik setiap hari.",
+  "Ananda tidak perlu takut membuat kesalahan saat belajar, karena dari kesalahan dapat belajar menjadi lebih baik. Diharapkan Ananda terus mencoba, berlatih, dan percaya pada kemampuan diri sendiri.",
+  "Usaha yang dilakukan Ananda tetap patut diapresiasi dan perlu terus ditingkatkan. Diharapkan Ananda belajar dengan lebih teratur, fokus, dan meminta pendampingan ketika mengalami kesulitan.",
+  "Diharapkan Ananda terus bersemangat dan tidak membandingkan diri dengan teman. Ananda diharapkan fokus pada kemajuan diri sendiri, berlatih sedikit demi sedikit, dan yakin dapat terus berkembang.",
+  "Setiap anak memiliki kecepatan belajar yang berbeda, dan Ananda tetap memiliki potensi yang baik. Diharapkan Ananda terus berlatih dengan sabar, menjaga sikap baik, dan berani meminta bantuan.",
+  "Diharapkan Ananda tetap bersemangat dan tidak menyerah dalam belajar. Dengan ketekunan, dukungan orang tua, dan bimbingan guru, kemampuan Ananda akan berkembang selangkah demi selangkah."
 ];
 function rombelPilotCatatan2C(r){
   if(!r || parseInt(r.kelas,10)!==2) return false;
