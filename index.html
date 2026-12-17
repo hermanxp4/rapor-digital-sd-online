@@ -1698,7 +1698,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.36";
+var APP_VERSION="2.0.37";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -4085,6 +4085,69 @@ function catatanTeksOf(cat){
   if(typeof cat.teks==="string") return cat.teks;
   return CATATAN_FIELD.map(function(f){ return cat[f.key]||""; }).filter(function(x){ return x; }).join(" ");
 }
+/* Pilot catatan otomatis berdasarkan peringkat (v2.0.37), khusus
+   Kelas 2C: 31 teks catatan versi Spark untuk peringkat 1-31
+   (peringkat di atas 31 memakai teks peringkat 31). Angka peringkat
+   tidak ditulis di dalam teks catatan. Rombel lain tidak berubah
+   sama sekali: tombol dan info peringkat hanya tampil untuk rombel
+   yang namanya ternormalisasi "2c" (kata "kelas" dan tanda baca
+   dibuang, mis. "Kelas 2C"/"2 C") dan tingkat kelasnya 2. */
+var CATATAN_PERINGKAT_2C=[
+  "Selamat atas hasil belajar yang sangat membanggakan. Pertahankan ketekunan, kerendahan hati, dan sikap baikmu, serta teruslah menjadi teladan dan penyemangat bagi teman-teman.",
+  "Hasil belajarmu sangat baik dan menunjukkan usaha yang konsisten. Teruslah belajar dengan disiplin, rendah hati, dan berani mencoba tantangan yang lebih tinggi.",
+  "Kamu menunjukkan prestasi dan tanggung jawab belajar yang membanggakan. Pertahankan semangatmu, jaga sikap baik, dan jangan ragu berbagi pengetahuan dengan teman.",
+  "Kerja kerasmu memberikan hasil yang sangat baik. Teruslah tekun, percaya diri, dan tingkatkan kemandirianmu agar prestasimu semakin berkembang.",
+  "Kamu belajar dengan sungguh-sungguh dan hasilnya patut diapresiasi. Pertahankan kedisiplinanmu dan teruslah berani bertanya untuk memperdalam pemahaman.",
+  "Semangat dan ketekunanmu terlihat dari hasil belajar yang baik. Teruslah menjaga sikap, menyelesaikan tugas dengan tanggung jawab, dan berusaha lebih baik lagi.",
+  "Kamu memiliki kemampuan belajar yang baik dan menunjukkan perkembangan yang positif. Tingkatkan rasa percaya dirimu dan jangan takut menyampaikan pendapat saat belajar.",
+  "Hasil belajarmu menunjukkan usaha yang baik dan sikap yang bertanggung jawab. Teruslah berlatih secara teratur agar pemahamanmu semakin kuat.",
+  "Kamu sudah berusaha dengan baik dan mampu mengikuti pembelajaran dengan semangat. Pertahankan kebiasaan baikmu dan tingkatkan ketelitian dalam mengerjakan tugas.",
+  "Perkembangan belajarmu patut diapresiasi. Teruslah tekun, disiplin, dan berani mencoba cara baru ketika menghadapi soal yang sulit.",
+  "Kamu memiliki potensi yang baik untuk terus berkembang. Tingkatkan keberanian bertanya dan kebiasaan mengulang pelajaran di rumah agar hasilmu semakin meningkat.",
+  "Usaha dan semangat belajarmu sudah menunjukkan hasil yang baik. Teruslah fokus saat belajar dan selesaikan setiap tugas dengan sungguh-sungguh.",
+  "Kamu menunjukkan sikap belajar yang positif dan kemauan untuk berusaha. Tingkatkan kedisiplinan dan ketelitianmu agar kemampuanmu berkembang lebih optimal.",
+  "Hasil belajarmu cukup baik dan masih dapat ditingkatkan lagi. Teruslah berlatih, membaca dengan tekun, dan jangan ragu meminta bantuan ketika mengalami kesulitan.",
+  "Kamu sudah berusaha mengikuti pembelajaran dengan baik. Tingkatkan rasa percaya diri dan keberanianmu untuk menjawab serta menyampaikan pendapat di kelas.",
+  "Semangat belajarmu perlu terus dijaga dan ditingkatkan. Biasakan mengulang pelajaran, mengerjakan tugas tepat waktu, dan bertanya apabila belum memahami materi.",
+  "Kamu memiliki kemampuan yang dapat berkembang lebih baik lagi. Teruslah berlatih dengan sabar, fokus, dan tidak mudah menyerah ketika menghadapi kesulitan.",
+  "Usaha belajarmu sudah terlihat dan patut diapresiasi. Tingkatkan ketekunanmu, terutama dalam membaca, berlatih soal, dan menyelesaikan tugas secara mandiri.",
+  "Kamu menunjukkan kemauan belajar yang baik. Teruslah membangun kebiasaan belajar yang teratur dan berani mencoba, karena setiap usaha akan membawa kemajuan.",
+  "Hasil belajarmu menunjukkan adanya perkembangan yang perlu terus didukung. Tingkatkan fokus, kedisiplinan, dan keberanian bertanya agar pemahamanmu semakin baik.",
+  "Jangan berkecil hati, karena kemampuanmu dapat terus berkembang dengan latihan. Teruslah belajar sedikit demi sedikit, bersikap baik, dan yakin pada kemampuan dirimu.",
+  "Setiap langkah kecil dalam belajar sangat berarti untuk kemajuanmu. Teruslah tekun berlatih, dengarkan penjelasan guru dengan baik, dan jangan takut untuk mencoba lagi.",
+  "Kamu sudah menunjukkan usaha untuk mengikuti pembelajaran. Tingkatkan kebiasaan belajar di rumah dan mintalah bantuan guru atau orang tua ketika menemukan kesulitan.",
+  "Teruslah semangat dan percaya bahwa kamu mampu berkembang lebih baik. Biasakan membaca, berlatih secara teratur, dan menyelesaikan tugas dengan tanggung jawab.",
+  "Kemampuanmu akan semakin berkembang apabila kamu terus berlatih dengan sabar. Jaga semangat belajarmu, tingkatkan fokus, dan jangan mudah menyerah.",
+  "Kamu memiliki kesempatan besar untuk menunjukkan kemajuan pada semester berikutnya. Teruslah berusaha, berani bertanya, dan bangun kebiasaan belajar yang baik setiap hari.",
+  "Jangan takut membuat kesalahan saat belajar, karena dari kesalahan kita dapat belajar menjadi lebih baik. Teruslah mencoba, berlatih, dan percaya pada dirimu sendiri.",
+  "Usaha yang kamu lakukan tetap patut diapresiasi dan perlu terus ditingkatkan. Belajarlah dengan lebih teratur, fokus, dan minta pendampingan ketika mengalami kesulitan.",
+  "Teruslah bersemangat dan jangan membandingkan dirimu dengan teman. Fokuslah pada kemajuanmu sendiri, berlatih sedikit demi sedikit, dan yakinlah kamu pasti bisa berkembang.",
+  "Setiap anak memiliki kecepatan belajar yang berbeda, dan kamu tetap memiliki potensi yang baik. Teruslah berlatih dengan sabar, menjaga sikap baik, dan berani meminta bantuan.",
+  "Tetaplah semangat dan jangan menyerah dalam belajar. Dengan ketekunan, dukungan orang tua, dan bimbingan guru, kemampuanmu akan berkembang selangkah demi selangkah."
+];
+function rombelPilotCatatan2C(r){
+  if(!r || parseInt(r.kelas,10)!==2) return false;
+  return String(r.nama||"").toLowerCase().replace(/kelas/g,"").replace(/[^a-z0-9]/g,"")==="2c";
+}
+/* Peringkat sama seperti menu Pengolahan Nilai Akhir: rata-rata
+   nilaiAkhir() dari mapel yang sudah dinilai (nilai kosong bukan
+   nol), rata-rata sama berbagi peringkat sama (1, 2, 2, 4), siswa
+   tanpa nilai sama sekali tidak diberi peringkat (rank null). */
+function peringkatCatatan2C(sis){
+  var mList=mapelPilihan();
+  var data=sis.map(function(s){
+    var vals=[];
+    mList.forEach(function(m){ var na=nilaiAkhir(getNilai(s.id,m.id)); if(na!==null) vals.push(na); });
+    var jumlah=vals.length? Math.round(vals.reduce(function(a,b){return a+b;},0)*100)/100 : null;
+    var rata=vals.length? Math.round(vals.reduce(function(a,b){return a+b;},0)/vals.length*100)/100 : null;
+    return {id:s.id, rata:rata, jumlah:jumlah};
+  });
+  var out={};
+  data.forEach(function(d){
+    out[d.id]={rata:d.rata, jumlah:d.jumlah, rank:d.rata===null?null:(1+data.filter(function(x){ return x.rata!==null && x.rata>d.rata; }).length)};
+  });
+  return out;
+}
 VIEWS.catatan=function(){
   var st=viewState.catatan||(viewState.catatan={rombel:""});
   var isGenap=ctx().semester==="Genap";
@@ -4098,10 +4161,24 @@ VIEWS.catatan=function(){
   var sis=siswaSorted(S.siswa.filter(function(s){return s.rombelId===st.rombel && s.tahun===ctx().tahun;}));
   if(!sis.length) return h+emptyBox("Belum ada siswa di rombel ini","Tambahkan siswa lewat menu Data Peserta Didik.");
   var kelasN=r?parseInt(r.kelas,10):0;
+  var pilot2C=rombelPilotCatatan2C(r);
+  var peringkat2C=pilot2C? peringkatCatatan2C(sis) : null;
+  if(pilot2C){
+    h+="<div class='toolbar' style='margin:0 0 .6rem'>"
+      +"<button class='btn' id='btnCatatanPeringkat2C'>Isi Otomatis Berdasarkan Peringkat</button>"
+      +"<span class='small muted'>Uji coba khusus Kelas 2C: catatan diisi berdasarkan peringkat dari nilai akhir yang sudah masuk. Periksa info peringkat di bawah nama siswa; perubahan baru tersimpan setelah menekan Simpan Catatan.</span></div>";
+  }
   h+="<div class='tblwrap'><table class='tbl erapor cattbl' id='tblCatatan'><thead><tr><th style='width:42px'>No</th><th style='width:190px'>Nama Siswa</th><th style='width:110px'>NISN</th><th style='width:80px'>NIS</th><th>CATATAN WALI KELAS</th>"+(isGenap?"<th style='width:190px'>KEPUTUSAN</th>":"")+"</tr></thead><tbody>";
   sis.forEach(function(s,i){
     var cat=S.catatan[s.id]||{};
-    h+="<tr data-siswa='"+s.id+"'><td class='cno'>"+(i+1)+"</td><td class='cnm'>"+esc(s.nama)+"</td>"
+    var infoPeringkat="";
+    if(pilot2C){
+      var pr2C=peringkat2C[s.id];
+      infoPeringkat=(pr2C && pr2C.rank!==null)
+        ? "<div class='small muted' data-peringkat-info='1'>Peringkat "+pr2C.rank+" \u00b7 Jumlah "+fmtN(pr2C.jumlah)+" \u00b7 Rata-rata "+fmtN(pr2C.rata)+"</div>"
+        : "<div class='small muted' data-peringkat-info='1'>Belum ada nilai \u2014 dilewati</div>";
+    }
+    h+="<tr data-siswa='"+s.id+"'><td class='cno'>"+(i+1)+"</td><td class='cnm'>"+esc(s.nama)+infoPeringkat+"</td>"
       +"<td class='cid'>"+esc(s.nisn||"-")+"</td><td class='cid'>"+esc(s.nis||"-")+"</td>"
       +"<td><textarea data-catatan='1' rows='4' placeholder='Tulis catatan wali kelas untuk peserta didik ini…'>"+esc(catatanTeksOf(cat))+"</textarea></td>";
     if(isGenap){
@@ -4123,6 +4200,45 @@ VIEWS.catatan=function(){
 BINDS.catatan=function(){
   var sel=document.getElementById("ctRombel"); if(!sel) return;
   sel.onchange=function(){ viewState.catatan.rombel=this.value; render(); };
+  /* Isi otomatis berdasarkan peringkat (v2.0.37, pilot Kelas 2C):
+     guardEdit dulu (Kepsek read-only & periode terkunci ditolak),
+     konfirmasi menyebut jumlah terisi/diganti/dilewati, lalu isi
+     textarea saja. TIDAK auto-simpan: penyimpanan tetap lewat
+     tombol Simpan Catatan yang sudah ada. */
+  var btnPeringkat2C=document.getElementById("btnCatatanPeringkat2C");
+  if(btnPeringkat2C) btnPeringkat2C.onclick=function(){
+    if(!guardEdit()) return;
+    var r2C=rombelById(viewState.catatan.rombel);
+    if(!rombelPilotCatatan2C(r2C)) return;
+    var sis2C=siswaSorted(S.siswa.filter(function(s){return s.rombelId===r2C.id && s.tahun===ctx().tahun;}));
+    var peringkat2C=peringkatCatatan2C(sis2C);
+    var taById={};
+    document.querySelectorAll("#tblCatatan tr[data-siswa]").forEach(function(tr){
+      taById[tr.getAttribute("data-siswa")]=tr.querySelector("textarea[data-catatan]");
+    });
+    var terisi=[], dilewati=[], diganti=0;
+    sis2C.forEach(function(s){
+      var pr=peringkat2C[s.id];
+      if(!pr || pr.rank===null){ dilewati.push(s.nama); return; }
+      var ta=taById[s.id];
+      if(!ta) return;
+      var teks=CATATAN_PERINGKAT_2C[Math.min(pr.rank,CATATAN_PERINGKAT_2C.length)-1];
+      if(ta.value.trim() && ta.value.trim()!==teks) diganti++;
+      terisi.push({ta:ta, teks:teks});
+    });
+    if(!terisi.length){
+      toast("Belum ada siswa Kelas 2C yang memiliki nilai akhir, jadi tidak ada catatan yang dapat diisi otomatis.","err");
+      return;
+    }
+    var pesan="Isi catatan wali kelas untuk "+terisi.length+" siswa Kelas 2C berdasarkan peringkat dari nilai akhir yang sudah masuk? "
+      +(diganti? diganti+" catatan lama yang sudah terisi akan diganti. " : "Tidak ada catatan lama yang akan diganti. ")
+      +(dilewati.length? dilewati.length+" siswa tanpa nilai dilewati dan catatannya tidak diubah: "+dilewati.join(", ")+". " : "")
+      +"Peringkat berdasarkan nilai yang sudah masuk, sehingga dapat berubah bila nilai belum lengkap. Perubahan baru tersimpan setelah menekan Simpan Catatan.";
+    confirmDialog("Isi Otomatis Berdasarkan Peringkat",pesan,function(){
+      terisi.forEach(function(x){ x.ta.value=x.teks; });
+      toast("Catatan "+terisi.length+" siswa Kelas 2C terisi berdasarkan peringkat. Periksa kembali, lalu tekan Simpan Catatan untuk menyimpan.");
+    });
+  };
   var bsc=document.getElementById("btnSaveCatatan"); if(!bsc) return;
   bsc.onclick=function(){
     if(!guardEdit()) return;
@@ -5140,7 +5256,7 @@ VIEWS.panduan=function(){
   +"<li style='margin:.35rem 0'><b>Nilai Kokurikuler:</b> pilih kelompok, kegiatan kokurikuler, dan dimensi Profil Lulusan, lalu isi capaian setiap siswa per subdimensi (Berkembang, Cakap, Mahir). Tombol <b>Alur Perkembangan</b> menampilkan deskripsi capaian tiap subdimensi pada dimensi yang dipilih. Hasilnya dilaporkan terpisah dari nilai mata pelajaran.</li>"
   +"<li style='margin:.35rem 0'><b>Kehadiran:</b> isi jumlah hari efektif serta ketidakhadiran setiap siswa (sakit, izin, tanpa keterangan); persentase kehadiran dihitung otomatis.</li>"
   +"<li style='margin:.35rem 0'><b>Ekstrakurikuler:</b> catat kegiatan yang diikuti setiap siswa beserta predikat dan deskripsinya.</li>"
-  +"<li style='margin:.35rem 0'><b>Catatan Wali Kelas:</b> pilih kelas, tulis catatan perkembangan untuk setiap siswa, lalu simpan. Pada <b>Semester Genap</b> muncul kolom <b>Keputusan</b> untuk mengisi keputusan naik kelas setiap siswa.</li></ol></div>"
+  +"<li style='margin:.35rem 0'><b>Catatan Wali Kelas:</b> pilih kelas, tulis catatan perkembangan untuk setiap siswa, lalu simpan. Khusus <b>Kelas 2C</b> (uji coba) tersedia tombol <b>Isi Otomatis Berdasarkan Peringkat</b>: catatan terisi mengikuti peringkat dari nilai akhir yang sudah masuk (info peringkat tampil di bawah nama siswa; siswa tanpa nilai dilewati), lalu periksa dan tekan <b>Simpan Catatan</b> untuk menyimpan. Pada <b>Semester Genap</b> muncul kolom <b>Keputusan</b> untuk mengisi keputusan naik kelas setiap siswa.</li></ol></div>"
   +"<div class='card'><h3>Tahap 6 — Cetak, Arsip, dan Keamanan Data</h3><ol style='margin:.2rem 0 .2rem 1.2rem;padding:0'>"
   +"<li style='margin:.35rem 0'><b>Cetak Nilai:</b> unduh rapor sebagai PDF A4 — per siswa atau satu rombel sekaligus dalam satu file gabungan — lalu cetak atau bagikan file-nya.</li>"
   +"<li style='margin:.35rem 0'><b>Arsip Rapor:</b> setelah rapor selesai, simpan ke arsip agar tetap dapat dibuka dan diunduh kembali berdasarkan tahun pelajaran dan semesternya.</li>"
