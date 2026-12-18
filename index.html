@@ -681,7 +681,7 @@ var KOMPONEN = [
   {key:"portofolio",label:"Portofolio"}
 ];
 var KELOMPOK_MAPEL = ["Kelompok A (Umum)","Kelompok B (Umum)","Muatan Lokal","Mata Pelajaran Pilihan"];
-var AGAMA = ["Islam","Kristen","Katolik","Hindu","Buddha","Khonghucu","Kepercayaan"];
+var AGAMA = ["Islam","Kristen","Kristen Protestan","Katolik","Hindu","Buddha","Khonghucu","Kepercayaan"];
 var TAHUN_LIST = ["2024/2025","2025/2026","2026/2027","2027/2028","2028/2029","2029/2030"];
 
 function uid(){ return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
@@ -1708,7 +1708,7 @@ function parseCSV(text){
    NAVIGASI & ROUTER
    ===================================================================== */
 function icon(p){ return "<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'>"+p+"</svg>"; }
-var APP_VERSION="2.0.39";
+var APP_VERSION="2.0.40";
 
 /* =====================================================================
    TEMA APLIKASI (v2.0.13): 16 tema. Tema disimpan PER
@@ -2583,9 +2583,9 @@ VIEWS.siswa=function(){
   list=siswaSorted(list);
   if(!S.rombel.length) return h+"<div class='note warnn'>Belum ada rombongan belajar. Buat rombel dulu di menu <b>Rombongan Belajar</b>, baru tambahkan siswa.</div>";
   if(!list.length) return h+emptyBox("Tidak ada siswa yang ditampilkan","Tambah siswa baru, impor dari CSV, atau ubah filter di atas.");
-  h+="<div class='tblwrap'><table class='tbl'><tr><th>Nama</th><th>NIS / NISN</th><th>L/P</th><th>TTL</th><th>Rombel</th><th>Fase</th><th>Orang Tua/Wali</th>"+(guruLihat?"":"<th style='width:170px'>Aksi</th>")+"</tr>";
+  h+="<div class='tblwrap'><table class='tbl'><tr><th>Nama</th><th>NIS / NISN</th><th>L/P</th><th>Agama</th><th>TTL</th><th>Rombel</th><th>Fase</th><th>Orang Tua/Wali</th>"+(guruLihat?"":"<th style='width:170px'>Aksi</th>")+"</tr>";
   list.forEach(function(s){ var r=rombelById(s.rombelId);
-    h+="<tr><td><b>"+esc(s.nama)+"</b></td><td>"+esc(s.nis||"-")+" / "+esc(s.nisn||"-")+"</td><td>"+(s.jk==="P"?"P":"L")+"</td>"
+    h+="<tr><td><b>"+esc(s.nama)+"</b></td><td>"+esc(s.nis||"-")+" / "+esc(s.nisn||"-")+"</td><td>"+(s.jk==="P"?"P":"L")+"</td><td>"+(String(s.agama||"").trim()?esc(s.agama):"<span class='muted'>(kosong)</span>")+"</td>"
       +"<td>"+esc(s.tempatLahir||"")+(s.tglLahir?", "+fmtTgl(s.tglLahir):"")+"</td><td>"+(r?esc(r.nama):"-")+"</td><td>Fase "+(r?faseOf(r.kelas):"-")+"</td><td>"+esc(s.ortu||"-")+"</td>"
       +(guruLihat?"":"<td><button class='btn ghost small' data-edit='"+s.id+"'>Edit</button> <button class='btn danger small' data-del='"+s.id+"'>Hapus</button></td>")+"</tr>"; });
   h+="</table></div><p class='small muted' style='margin-top:.5rem'>Menampilkan "+list.length+" siswa.</p>";
@@ -2594,7 +2594,20 @@ VIEWS.siswa=function(){
 function siswaForm(s, allowedRombel){
   s=s||{nis:"",nisn:"",nama:"",jk:"L",tempatLahir:"",tglLahir:"",agama:"Islam",alamat:"",ortu:"",rombelId:S.rombel.length?S.rombel[0].id:""};
   var ropts=(allowedRombel||S.rombel).map(function(r){ return "<option value='"+r.id+"'"+(s.rombelId===r.id?" selected":"")+">"+esc(r.nama)+" — Kelas "+r.kelas+" (Fase "+faseOf(r.kelas)+")</option>"; }).join("");
-  var agopts=AGAMA.map(function(a){ return "<option"+(s.agama===a?" selected":"")+">"+a+"</option>"; }).join("");
+  /* v2.0.40: nilai Agama tersimpan yang tidak ada di daftar AGAMA
+     (mis. "Kristen Protestan" hasil impor sebelum v2.0.40, "Nasrani",
+     ejaan lama lain) ditampilkan sebagai pilihan terpilih sendiri di
+     urutan pertama, dan agama kosong tampil "(belum diisi)" — supaya
+     menyimpan formulir Edit tanpa menyentuh Agama tidak pernah
+     menimpa agama siswa menjadi pilihan pertama ("Islam") diam-diam. */
+  var agamaTersimpan=(s.agama==null?"":String(s.agama));
+  var agopts="";
+  if(agamaTersimpan.trim()===""){
+    agopts+="<option value='' selected>(belum diisi)</option>";
+  } else if(AGAMA.indexOf(agamaTersimpan)<0){
+    agopts+="<option value='"+esc(agamaTersimpan)+"' selected>"+esc(agamaTersimpan)+"</option>";
+  }
+  agopts+=AGAMA.map(function(a){ return "<option"+(agamaTersimpan===a?" selected":"")+">"+a+"</option>"; }).join("");
   openModal("<h3>"+(s.id?"Edit Peserta Didik":"Tambah Peserta Didik")+"</h3>"
     +"<div class='grid c2'>"
     +"<div class='field'><label class='flabel'>Nama Lengkap</label><input id='sfNama' value='"+esc(s.nama)+"'/></div>"
@@ -3185,7 +3198,7 @@ BINDS.tp=function(){
    suci (Al-Qur'an -> Islam; Alkitab -> Kristen + Katolik). Mengembali-
    kan null bila mapel bukan mapel agama/kitab (termasuk mapel agama
    generik lama), artinya semua siswa tampil seperti sebelumnya. */
-var AGAMA_LABEL={islam:"Islam",kristen:"Kristen",katolik:"Katolik",hindu:"Hindu",buddha:"Buddha",khonghucu:"Khonghucu"};
+var AGAMA_LABEL={islam:"Islam",kristen:"Kristen",katolik:"Katolik",hindu:"Hindu",buddha:"Buddha",khonghucu:"Khonghucu",kepercayaan:"Kepercayaan"};
 function agamaSaringMapel(m){
   if(!m) return null;
   var t=(m.nama||"").trim().toLowerCase();
@@ -4303,6 +4316,10 @@ function isTIK(m){ return /informatika|teknologi informasi/i.test(m.nama); }
 function kunciAgamaDariNamaMapel(m){
   if(!m) return null;
   var t=(m.nama||"").trim().toLowerCase();
+  /* v2.0.40: mapel Kepercayaan/Penghayat (mis. "Pendidikan
+     Kepercayaan terhadap Tuhan YME") adalah mapel agama siswa
+     Kepercayaan, walau namanya tidak memuat kata "agama". */
+  if(/kepercayaan|penghayat/.test(t)) return "kepercayaan";
   if(t.indexOf("agama")<0) return null;
   if(/katolik|katholik/.test(t)) return "katolik";
   if(/kristen|protestan|nasrani/.test(t)) return "kristen";
@@ -4331,11 +4348,13 @@ function normalisasiMapelAgama(){
 /* Kunci agama siswa dari field Agama di Data Peserta Didik (nilai
    impor polos seperti "Kristen" pun terbaca): "katolik" → katolik;
    "kristen"/"protestan" → kristen; "hindu" → hindu; "buddha" → buddha;
-   "khonghucu"/"konghucu" → khonghucu; selain itu — termasuk "Islam"
-   dan Agama kosong — → islam (perilaku lama dipertahankan agar data
-   lama tidak berubah). */
+   "khonghucu"/"konghucu" → khonghucu; "kepercayaan"/"penghayat" →
+   kepercayaan (v2.0.40, sebelumnya jatuh ke islam); selain itu —
+   termasuk "Islam" dan Agama kosong — → islam (perilaku lama
+   dipertahankan agar data lama tidak berubah). */
 function agamaKunci(s){
   var ag=((s&&s.agama)||"").toLowerCase();
+  if(ag.indexOf("kepercayaan")>=0 || ag.indexOf("penghayat")>=0) return "kepercayaan";
   if(ag.indexOf("katolik")>=0 || ag.indexOf("katholik")>=0) return "katolik";
   if(ag.indexOf("kristen")>=0 || ag.indexOf("protestan")>=0 || ag.indexOf("nasrani")>=0) return "kristen";
   if(ag.indexOf("hindu")>=0) return "hindu";
@@ -4350,6 +4369,19 @@ var MAPEL_AGAMA_BYKUNCI={ islam:0, kristen:1, katolik:2, hindu:3, buddha:4, khon
    terdaftar, dipakai mapel generik lama bila masih ada. */
 function mapelAgamaUntuk(s){
   var kunci=agamaKunci(s);
+  /* v2.0.40: siswa Kepercayaan — pakai mapel Kepercayaan terdaftar
+     bila ada; selain itu mapel agama generik terdaftar; bila keduanya
+     tidak ada, baris tampil dengan nama generik (objek tampilan saja,
+     nilai/deskripsi dari fallback nilaiAgamaUntukRapor). */
+  if(kunci==="kepercayaan"){
+    var varKep=S.mapel.filter(function(m){ return kunciAgamaDariNamaMapel(m)==="kepercayaan"; });
+    if(varKep.length){
+      return varKep.find(function(m){ return recAgamaPunyaIsi(getNilai(s.id,m.id)); }) || varKep[0];
+    }
+    var genKep=S.mapel.find(function(m){ return kunciAgamaDariNamaMapel(m)==="generik"; });
+    if(genKep) return genKep;
+    return {id:"__agama_kepercayaan__", nama:MAPEL_AGAMA_GENERIK, kelompok:"Kelompok A (Umum)"};
+  }
   var target=MAPEL_AGAMA_VARIAN[MAPEL_AGAMA_BYKUNCI[kunci]];
   var v=S.mapel.find(function(m){ return (m.nama||"").trim().toLowerCase()===target.toLowerCase(); });
   if(v) return v;
